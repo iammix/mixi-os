@@ -1,10 +1,10 @@
 // Draws the cork training board: a note with the month on it, an index card each for swim, bike
 // and run (distance, sessions and moving time this month, from Garmin), a race bib whose number
-// is the days to the next race, and a sticky note with the month's total time. Used for the
+// is the days to the next race (but not which race it is), and a sticky note with the month's total time. Used for the
 // board's texture in the room (TrainingBoard) and for its close-up (TrainingBoardCloseUp).
 
 import { HAND, INK, RED } from './handwriting';
-import { Race, raceDay } from './races';
+import { Race } from './races';
 import { SPORTS, Sport, TrainingState, currentMonth, daysToGo, distance, duration, monthLabel, sessions } from './training';
 
 /** The board is laid out on a 1536 x 1024 sheet (3:2, like the cork in the model) and scaled to fit. */
@@ -169,10 +169,9 @@ function raceBib(ctx: Ctx, next: { race: Race; days: number } | null) {
         c.fillRect(0, 0, w, 92);
         write(c, 'NEXT RACE', w / 2, 66, 50, { bold: true, color: '#ffffff', family: BIB_FONT });
         if (next) {
-            write(c, String(next.days), w / 2, 290, 200, { bold: true, color: '#111111', family: BIB_FONT, maxWidth: w - 50 });
-            write(c, daysToGo(next.days), w / 2, 350, 58, { color: RED });
-            write(c, next.race.name, w / 2, 420, 54, { bold: true, maxWidth: w - 40 });
-            write(c, raceDay(next.race), w / 2, 466, 38, { maxWidth: w - 120, color: 'rgba(31, 47, 107, 0.8)' });
+            // Just the countdown: which race it is stays a secret.
+            write(c, String(next.days), w / 2, 340, 220, { bold: true, color: '#111111', family: BIB_FONT, maxWidth: w - 50 });
+            write(c, daysToGo(next.days), w / 2, 420, 64, { color: RED });
         } else {
             write(c, '—', w / 2, 290, 200, { bold: true, color: '#111111', family: BIB_FONT });
             write(c, 'no race booked… yet', w / 2, 400, 54, { maxWidth: w - 40 });

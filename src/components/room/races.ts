@@ -1,8 +1,8 @@
 // The race calendar that unfolds from the tri bag in the corner (see RaceCalendar).
 //
-// Add a race with its day; once it's done, add a `post` and it becomes clickable, opening
-// a one-page write-up of how it went (races with a post are clickable whatever the date; the tick
-// and crossing-out come with the date). Races are listed in date order automatically.
+// Add a race with its day. Upcoming races only show as the training board's countdown; once
+// a race is done it appears on the calendar, and adding a `post` makes it clickable, opening
+// a one-page write-up of how it went. Races are listed in date order automatically.
 
 export type RacePhoto = {
     /** Path under public/, e.g. "races/<race>/finish.jpg". */
@@ -113,6 +113,9 @@ export const daysUntil = (race: Race, now = new Date()) => {
 };
 
 export const isDone = (race: Race, now = new Date()) => daysUntil(race, now) < 0;
+
+/** The races the calendar lists: only those already done. Upcoming ones only show as the board's countdown. */
+export const pastRaces = (now = new Date()) => racesInOrder().filter((race) => isDone(race, now));
 
 /** "Sat 3 Apr 2027" */
 export const raceDay = (race: Race) =>

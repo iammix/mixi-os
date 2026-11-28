@@ -49,7 +49,7 @@ const TrainingBoardCloseUp: React.FC<{ onClose: () => void }> = ({ onClose }) =>
         ...(totals
             ? SPORTS.map((s) => `${s}: ${distance(s, totals[s].km)}, ${sessions(s, totals[s].sessions)}, ${duration(totals[s].seconds)} moving.`)
             : ['No numbers from Garmin yet.']),
-        next ? `Next race: ${next.race.name}, in ${next.days} days.` : 'No race booked yet.',
+        next ? `Next race in ${next.days} days.` : 'No race booked yet.',
     ].join(' ');
 
     return (
