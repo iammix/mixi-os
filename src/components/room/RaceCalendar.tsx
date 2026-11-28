@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { HAND, INK, RED, loadHandwriting } from './handwriting';
 import { PaperSheet } from './paperSim';
-import { Race, RaceRoute, daysUntil, isDone, publicUrl, raceDay, racesInOrder } from './races';
+import { Race, RaceRoute, pastRaces, publicUrl, raceDay } from './races';
 
 // The race calendar that comes out of the tri bag: a sheet of ruled notebook paper squished into
 // a ball that flies up and is pulled open (a small paper simulation, see paperSim), with the race
@@ -25,28 +25,24 @@ const sheetSize = (viewport: { width: number; height: number }) => ({
     height: Math.min(600, viewport.height - 48),
 });
 
-const countdown = (days: number) => (days === 0 ? 'race day!' : days === 1 ? 'tomorrow' : `in ${days} days`);
-
 const RaceList: React.FC<{ onOpen: (race: Race) => void }> = ({ onOpen }) => {
-    const races = racesInOrder();
+    const races = pastRaces();
     return (
         <>
             <h2 className="race-title">my race days</h2>
             <ol className="race-list">
                 {races.map((race) => {
-                    const done = isDone(race);
-                    const days = daysUntil(race);
                     const line = (
                         <>
                             <span className="race-box" aria-hidden>
-                                {done ? '☑' : '☐'}
+                                ☑
                             </span>
                             <span className="race-day">{raceDay(race)}</span>
-                            <span className={`race-name ${done ? 'done' : ''}`}>{race.name}</span>
+                            <span className="race-name done">{race.name}</span>
                             <span className="race-note">
                                 {race.kind} · {race.location}
                                 {' · '}
-                                {race.post ? <span className="race-read">read how it went →</span> : done ? 'story coming soon' : countdown(days)}
+                                {race.post ? <span className="race-read">read how it went →</span> : 'story coming soon'}
                             </span>
                         </>
                     );
@@ -261,19 +257,18 @@ function paintPage(width: number, height: number) {
     ctx.fillStyle = RED;
     ctx.fillRect(left, line + 2 * line * 0.7 + 6, ctx.measureText('my race days').width, 2);
 
-    for (const race of racesInOrder()) {
-        const done = isDone(race);
+    for (const race of pastRaces()) {
         ctx.font = `400 23px ${HAND}`;
         ctx.fillStyle = RED;
-        ctx.fillText(done ? '☑' : '☐', left - 30, top + line * 0.7);
+        ctx.fillText('☑', left - 30, top + line * 0.7);
         top = write(
             [
                 { text: `${raceDay(race)} — `, size: 23, bold: true },
-                { text: race.name, size: 23, strike: done, color: INK },
+                { text: race.name, size: 23, strike: true, color: INK },
             ],
             top,
         );
-        const status = race.post ? 'read how it went →' : done ? 'story coming soon' : countdown(daysUntil(race));
+        const status = race.post ? 'read how it went →' : 'story coming soon';
         top = write(
             [
                 { text: `${race.kind} · ${race.location} · `, size: 19, alpha: 0.8 },
