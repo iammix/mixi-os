@@ -109,6 +109,9 @@ export function subscribeNowPlaying(listener: () => void) {
 
 export const albumOf = (state: NowPlaying): Album => ALBUMS.find((a) => a.id === state.albumId) ?? ALBUMS[0];
 
+/** Beats into the song that's playing, at its own tempo. */
+export const musicBeat = () => (musicTime() * albumOf(nowPlaying).tracks[nowPlaying.track].bpm) / 60;
+
 /** Play a track; picking one from a different album changes the record on the turntable first. */
 export function playTrack(albumId: string, track: number) {
     const swap = albumId !== nowPlaying.albumId;

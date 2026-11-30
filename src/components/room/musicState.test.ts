@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ALBUMS } from './albums';
-import { getNowPlaying, playNext, shuffled } from './musicState';
+import { getNowPlaying, musicBeat, playNext, playTrack, registerMusicSource, shuffled } from './musicState';
 
 describe('shuffled', () => {
     it('keeps every item exactly once', () => {
@@ -34,6 +34,26 @@ describe('playNext', () => {
             const before = key();
             playNext();
             expect(key()).not.toBe(before);
+        }
+    });
+});
+
+describe('musicBeat', () => {
+    it("counts beats at the playing track's own tempo", () => {
+        registerMusicSource({ getPlayerState: () => 1, getCurrentTime: () => 60, getDuration: () => 200 });
+        for (const album of ALBUMS) {
+            album.tracks.forEach((track, i) => {
+                playTrack(album.id, i);
+                expect(musicBeat()).toBeCloseTo(track.bpm);
+            });
+        }
+        registerMusicSource(null);
+    });
+
+    it('has a believable tempo for every track', () => {
+        for (const { bpm } of ALBUMS.flatMap((a) => a.tracks)) {
+            expect(bpm).toBeGreaterThanOrEqual(60);
+            expect(bpm).toBeLessThan(130);
         }
     });
 });

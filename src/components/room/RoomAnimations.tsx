@@ -3,12 +3,11 @@ import { useFrame } from '@react-three/fiber';
 import { Billboard } from '@react-three/drei';
 import * as THREE from 'three';
 import { ALBUMS, coverUrl } from './albums';
-import { SWAP_SECONDS, getNowPlaying, isMusicPlaying, musicProgress, musicTime, secondsSinceSwap } from './musicState';
-import { getPad, padBeatPhase } from './padPlayer';
+import { SWAP_SECONDS, getNowPlaying, isMusicPlaying, musicBeat, musicProgress, musicTime, secondsSinceSwap } from './musicState';
+import { getPad, padLevels } from './padPlayer';
 import { isScratching, scratchSpeed, takeTurn } from './scratch';
 
 const RPM_33 = (33.333 * Math.PI * 2) / 60;
-const BPM = 92;
 // How quickly (per second) the platter spins up / coasts down, the arm swings and the speakers react.
 const SPIN_UP = 2.5;
 const SPIN_DOWN = 1.2;
@@ -276,17 +275,25 @@ export const RecordPlayerAndSpeakers: React.FC<{ scene: THREE.Object3D }> = ({ s
         // A little wow-and-flutter wobble while the stylus rides the groove.
         rig.tonearm.rotation.y = m.arm + m.level * Math.sin(t * RPM_33) * 0.0015;
 
-        // Keep the beat locked to the song so it freezes on pause and resumes in time (or to the
-        // drum pad's loop while one plays).
-        const songTime = musicTime();
-        const beat = padOn ? padBeatPhase() : (songTime * BPM) / 60;
-        const phase = beat % 1;
-        const kick = Math.exp(-phase * 7) * (0.75 + 0.25 * Math.sin(beat * 0.5));
-        const snare = Math.floor(beat) % 2 === 1 ? Math.exp(-Math.abs(phase - 0.02) * 10) * 0.5 : 0;
+        // The speakers move to the song at its own tempo, locked to its time so they freeze on pause
+        // and resume in step (its sound is YouTube's and can't be listened to). A drum pad loop can
+        // be, so they follow its actual bass and treble.
+        let kick: number;
+        let tweet: number;
+        if (padOn) {
+            const { bass, treble } = padLevels();
+            kick = bass * bass;
+            tweet = treble * treble * 0.6;
+        } else {
+            const songTime = musicTime();
+            const beat = musicBeat();
+            const phase = beat % 1;
+            kick = Math.exp(-phase * 7) * (0.75 + 0.25 * Math.sin(beat * 0.5));
+            const snare = Math.floor(beat) % 2 === 1 ? Math.exp(-Math.abs(phase - 0.02) * 10) * 0.5 : 0;
+            tweet = snare + 0.25 * Math.abs(Math.sin(songTime * 37)) * Math.abs(Math.sin(songTime * 5.3));
+        }
         rig.drivers.forEach(({ group, woofer }) => {
-            const pulse = woofer
-                ? m.level * kick
-                : m.level * (snare + 0.25 * Math.abs(Math.sin(songTime * 37)) * Math.abs(Math.sin(songTime * 5.3)));
+            const pulse = m.level * (woofer ? kick : tweet);
             group.scale.setScalar(1 + pulse * (woofer ? 0.16 : 0.12));
             group.position.z = group.userData.restZ ??= group.position.z;
             group.position.z += pulse * 0.006;

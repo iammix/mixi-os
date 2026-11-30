@@ -7,6 +7,7 @@
 
 import { bestLoopLength, findLoop, loopTempo, onsetEnvelope, type Loop } from './beatLoop';
 import { BEATS, type Beat } from './beats';
+import { bandLevel } from './bandLevel';
 import deckUrl from './deck.worklet.ts?worker&url';
 import { holdMusic } from './musicState';
 import { subscribeScratch } from './scratch';
@@ -36,7 +37,7 @@ function set(next: Partial<PadState>) {
 
 let context: AudioContext | null = null;
 const buffers = new Map<string, Promise<AudioBuffer>>();
-let current: { id: string; deck: AudioWorkletNode; gain: GainNode; loop: Loop; sampleRate: number; position: number } | null = null;
+let current: { id: string; deck: AudioWorkletNode; gain: GainNode; analyser: AnalyserNode; loop: Loop; sampleRate: number; position: number } | null = null;
 let worklet: Promise<void> | null = null;
 
 function audio() {
@@ -93,10 +94,11 @@ function fadeOut(playing: NonNullable<typeof current>) {
     playing.gain.gain.cancelScheduledValues(at);
     playing.gain.gain.setValueAtTime(playing.gain.gain.value, at);
     playing.gain.gain.linearRampToValueAtTime(0, at + FADE);
-    const { deck, gain } = playing;
+    const { deck, gain, analyser } = playing;
     setTimeout(() => {
         deck.disconnect();
         gain.disconnect();
+        analyser.disconnect();
     }, (FADE + 0.05) * 1000);
 }
 
@@ -142,8 +144,12 @@ export async function pressPad(id: string) {
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, ctx.currentTime);
     gain.gain.linearRampToValueAtTime(LEVEL, ctx.currentTime + FADE);
-    deck.connect(gain).connect(ctx.destination);
-    const playing = { id, deck, gain, loop, sampleRate: buffer.sampleRate, position: 0 };
+    // Listened to on the way out, for the speakers to move to (padLevels).
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0;
+    deck.connect(gain).connect(analyser).connect(ctx.destination);
+    const playing = { id, deck, gain, analyser, loop, sampleRate: buffer.sampleRate, position: 0 };
     deck.port.onmessage = (e: MessageEvent<number>) => (playing.position = e.data);
     current = playing;
     holdMusic(true);
@@ -159,6 +165,18 @@ export function padBeatPhase() {
     const beat = 60 / current.loop.bpm;
     const t = current.position / current.sampleRate;
     return ((t % beat) + beat) % beat / beat;
+}
+
+let spectrum = new Float32Array(0);
+
+/** How loud the playing loop's bass (kick and bass line) and treble (hats, snare) are right now, 0..1. */
+export function padLevels() {
+    if (!current) return { bass: 0, treble: 0 };
+    const { analyser } = current;
+    if (spectrum.length !== analyser.frequencyBinCount) spectrum = new Float32Array(analyser.frequencyBinCount);
+    analyser.getFloatFrequencyData(spectrum);
+    const hz = analyser.context.sampleRate / analyser.fftSize;
+    return { bass: bandLevel(spectrum, hz, 35, 130, -42, -20), treble: bandLevel(spectrum, hz, 3000, 10000, -70, -43) };
 }
 
 // Scratching: while a loop plays, the hand on the record moves the deck.
