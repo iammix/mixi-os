@@ -20,6 +20,7 @@ import WallClock from './WallClock';
 import ScratchControl from './ScratchControl';
 import { isRecordGrabbed } from './scratch';
 import ChristmasLights from './ChristmasLights';
+import LightsOutLights from './LightsOutLights';
 import DrumPad from './DrumPad';
 import { isDrumPad } from './beats';
 
@@ -429,6 +430,7 @@ const RoomScene: React.FC<RoomSceneProps> = ({ zoomed, screenOverlay, onArrive, 
             <TrainingBoard scene={scene} />
             <DrumPad scene={scene} />
             <ChristmasLights scene={scene} />
+            <LightsOutLights scene={scene} zoomed={zoomed} />
             <ScratchControl scene={scene} zoomed={zoomed} />
             <WindowView scene={scene} />
             <CameraRig
