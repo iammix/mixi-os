@@ -19,7 +19,7 @@ const SPORT_STYLE: Record<Sport, { label: string; ink: string; pin: string }> = 
 const FADED = 'rgba(31, 47, 107, 0.8)';
 
 /** What a card says instead of numbers when there are none to show. */
-const NO_NUMBERS: Record<Exclude<TrainingState['status'], 'ready'>, string> = {
+export const NO_NUMBERS: Record<Exclude<TrainingState['status'], 'ready'>, string> = {
     off: 'not hooked up yet',
     loading: 'asking garmin…',
     error: "garmin's not answering",
@@ -199,13 +199,23 @@ function totalNote(ctx: Ctx, training: TrainingState) {
     });
 }
 
-/** Draw the whole board, filling a canvas of any size with the same 3:2 layout. */
-export function drawTrainingBoard(ctx: Ctx, width: number, height: number, training: TrainingState, next: { race: Race; days: number } | null) {
+/**
+ * Draw the whole board, filling a canvas of any size with the same 3:2 layout. The close-up leaves
+ * the month note out: there it's a card of its own that flips over (TrainingMonthCard).
+ */
+export function drawTrainingBoard(
+    ctx: Ctx,
+    width: number,
+    height: number,
+    training: TrainingState,
+    next: { race: Race; days: number } | null,
+    opts: { monthNote?: boolean } = {},
+) {
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.scale(width / BOARD_WIDTH, height / BOARD_HEIGHT);
     cork(ctx);
-    monthNote(ctx, training);
+    if (opts.monthNote ?? true) monthNote(ctx, training);
     SPORTS.forEach((sport, i) => sportCard(ctx, sport, training, i));
     raceBib(ctx, next);
     totalNote(ctx, training);

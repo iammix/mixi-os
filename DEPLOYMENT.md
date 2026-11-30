@@ -50,10 +50,12 @@ the records Railway supplies.
 The cork board in the room shows this month's swim, bike and run from Garmin
 Connect. The Garmin key can't live in the static site, so a second Railway
 service runs `server/` (plain Node 22, no dependencies, `npm start`) and returns
-only the month's totals:
+only the month's and year's totals:
 
 - `GET /training/month` → `{ month, updated, swim, bike, run }`, each
   `{ km, seconds, sessions }`, cached for 15 minutes
+- `GET /training/year` → `{ year, updated, months }`, the same totals for each
+  month of the year so far (the graph behind the "this month" note), also cached
 - `GET /health` → `ok`
 
 The service is `training-api` in the same Railway project, at

@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useSyncExternalStore } from 'react';
 import { loadHandwriting } from './handwriting';
+import TrainingMonthCard from './TrainingMonthCard';
 import { drawTrainingBoard } from './trainingBoardDraw';
-import { SPORTS, currentMonth, distance, duration, getTraining, monthLabel, nextRace, sessions, subscribeTraining } from './training';
+import { SPORTS, currentMonth, distance, duration, getTraining, loadYear, monthLabel, nextRace, sessions, subscribeTraining } from './training';
 
 /** The training board from up close, big enough to read. */
 const TrainingBoardCloseUp: React.FC<{ onClose: () => void }> = ({ onClose }) => {
@@ -19,6 +20,10 @@ const TrainingBoardCloseUp: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     }, [onClose]);
 
     useEffect(() => {
+        void loadYear();
+    }, []);
+
+    useEffect(() => {
         const el = canvas.current;
         if (!el) return;
         let alive = true;
@@ -30,7 +35,7 @@ const TrainingBoardCloseUp: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             const ratio = window.devicePixelRatio || 1;
             el.width = Math.round(width * ratio);
             el.height = Math.round((width * ratio * 2) / 3);
-            drawTrainingBoard(ctx, el.width, el.height, training, nextRace());
+            drawTrainingBoard(ctx, el.width, el.height, training, nextRace(), { monthNote: false });
         };
         draw();
         loadHandwriting().then(draw);
@@ -62,6 +67,9 @@ const TrainingBoardCloseUp: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                 onClick={(e) => e.stopPropagation()}
             >
                 <canvas ref={canvas} className="room-training-board" role="img" aria-label={summary} />
+                <div className="room-training-overlay">
+                    <TrainingMonthCard month={totals?.month ?? currentMonth()} />
+                </div>
                 <button ref={closeButton} className="room-books-close room-training-close" onClick={onClose} aria-label="Close">
                     esc
                 </button>

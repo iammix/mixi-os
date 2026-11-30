@@ -856,9 +856,123 @@
     background: rgba(12, 12, 14, 0.6);
 }
 
+/* Lies over the cork, inside the frame. 100cqw is the board's 1536 units. */
+.room-training-overlay {
+    position: absolute;
+    inset: 14px;
+    container-type: inline-size;
+    perspective: 1600px;
+    pointer-events: none;
+}
+
+/* The month note (TrainingMonthCard): flips over and grows to show the year on its back. */
+.room-training-month {
+    position: absolute;
+    left: 4.557%;
+    top: 3.906%;
+    width: 36.458%;
+    height: 19.531%;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    pointer-events: auto;
+    transform: rotate(-1.43deg) rotateY(0deg);
+    transform-style: preserve-3d;
+    transition: left 0.6s ease, top 0.6s ease, width 0.6s ease, height 0.6s ease, transform 0.6s ease;
+}
+
+.room-training-month.is-flipped {
+    width: 62.891%;
+    height: 80.566%;
+    transform: rotate(0deg) rotateY(180deg);
+}
+
+.room-training-month:focus-visible {
+    outline: 3px solid #1f2f6b;
+    outline-offset: 4px;
+}
+
+.room-training-month-face {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #fffdf6;
+    box-shadow: 4px 6px 12px rgba(30, 15, 5, 0.4);
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+}
+
+/* The pin. */
+.room-training-month-face::before {
+    content: '';
+    position: absolute;
+    top: 0.07cqw;
+    left: calc(50% - 0.98cqw);
+    width: 1.95cqw;
+    height: 1.95cqw;
+    border-radius: 50%;
+    background: radial-gradient(circle at 34% 34%, #e79a96 0 18%, #d23a32 20%);
+    box-shadow: 2px 4px 5px rgba(0, 0, 0, 0.45);
+}
+
+.room-training-month-front {
+    padding-top: 1.4cqw;
+    font-size: 3.776cqw;
+    line-height: 1;
+}
+
+.room-training-month-front b {
+    font-size: 6.25cqw;
+    line-height: 0.85;
+}
+
+.room-training-month-back {
+    transform: rotateY(180deg);
+}
+
+.room-training-month-back svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.room-training-table {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* On a small board the back takes all of it, so the numbers stay readable... */
+@container (max-width: 700px) {
+    .room-training-month.is-flipped {
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+    }
+}
+
+/* ...and on a phone held upright there's room below it too. */
+@media (max-width: 700px) and (orientation: portrait) {
+    .room-training-overlay .room-training-month.is-flipped {
+        height: 128%;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .room-training {
         animation: none;
+    }
+
+    .room-training-month {
+        transition: none;
     }
 }
 

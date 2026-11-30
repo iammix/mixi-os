@@ -24,6 +24,14 @@ export function monthIn(now, timeZone) {
     return { month, start: `${month}-01`, end: `${month}-${parts.day}` };
 }
 
+/** The year up to `now` in `timeZone`: { year, months: ['YYYY-01', ... this month], start, end }. */
+export function yearIn(now, timeZone) {
+    const { month, end } = monthIn(now, timeZone);
+    const [year, last] = month.split('-').map(Number);
+    const months = Array.from({ length: last }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
+    return { year, months, start: `${months[0]}-01`, end };
+}
+
 /** Sum activities (Garmin activity-list rows) that started in `month` (YYYY-MM, local time). */
 export function summarise(activities, month) {
     const out = { swim: empty(), bike: empty(), run: empty() };

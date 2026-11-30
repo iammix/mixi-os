@@ -15,14 +15,32 @@ export type SportMonth = { km: number; seconds: number; sessions: number };
 
 export type MonthTotals = { month: string; swim: SportMonth; bike: SportMonth; run: SportMonth };
 
+/** Every month of a year so far, January first. */
+export type YearTotals = { year: number; months: MonthTotals[] };
+
 /** off: no API configured. loading: first fetch on its way. error: it failed and there's nothing yet. */
 export type TrainingState = { status: 'off' | 'loading' | 'ready' | 'error'; totals: MonthTotals | null };
+
+export type YearState = { status: TrainingState['status']; totals: YearTotals | null };
 
 const DEMO: MonthTotals = {
     month: '2026-11',
     swim: { km: 9.6, seconds: 4 * 3600 + 35 * 60, sessions: 5 },
     bike: { km: 412.5, seconds: 15 * 3600 + 20 * 60, sessions: 9 },
     run: { km: 86.3, seconds: 7 * 3600 + 55 * 60, sessions: 10 },
+};
+
+const DEMO_YEAR: YearTotals = {
+    year: 2026,
+    months: [
+        ...[0.45, 0.55, 0.8, 1.05, 1.3, 1.55, 1.7, 1.6, 1.15, 0.7].map((k, i) => ({
+            month: `2026-${String(i + 1).padStart(2, '0')}`,
+            swim: { km: DEMO.swim.km * k, seconds: DEMO.swim.seconds * k, sessions: 5 },
+            bike: { km: DEMO.bike.km * k, seconds: DEMO.bike.seconds * k, sessions: 9 },
+            run: { km: DEMO.run.km * k, seconds: DEMO.run.seconds * k, sessions: 10 },
+        })),
+        DEMO,
+    ],
 };
 
 // --- Reading the API ---
@@ -38,6 +56,15 @@ export function fromApi(json: unknown): MonthTotals | null {
     if (!j || typeof j.month !== 'string' || !/^\d{4}-\d{2}$/.test(j.month)) return null;
     if (!SPORTS.every((s) => isSportMonth(j[s]))) return null;
     return { month: j.month, swim: j.swim!, bike: j.bike!, run: j.run! };
+}
+
+/** The API's response for a year as YearTotals, or null if it isn't one. */
+export function yearFromApi(json: unknown): YearTotals | null {
+    const j = json as { year?: unknown; months?: unknown } | null;
+    if (!j || typeof j.year !== 'number' || !Array.isArray(j.months) || j.months.length > 12) return null;
+    const months = j.months.map(fromApi);
+    if (!months.every((m, i) => m?.month === `${j.year}-${String(i + 1).padStart(2, '0')}`)) return null;
+    return { year: j.year, months: months as MonthTotals[] };
 }
 
 // --- Writing it on the board ---
@@ -64,6 +91,17 @@ export function duration(seconds: number) {
     const m = minutes % 60;
     return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
 }
+
+/** Swim, bike and run together, in kilometres and hours. */
+export function allIn(month: MonthTotals) {
+    return {
+        km: SPORTS.reduce((sum, s) => sum + month[s].km, 0),
+        hours: SPORTS.reduce((sum, s) => sum + month[s].seconds, 0) / 3600,
+    };
+}
+
+/** A number above a bar: "1,234", "86", and "8.5" below ten. */
+export const barLabel = (n: number) => (n < 9.95 ? Math.round(n * 10) / 10 : Math.round(n)).toLocaleString('en-GB');
 
 const NOUN: Record<Sport, string> = { swim: 'swim', bike: 'ride', run: 'run' };
 
@@ -149,4 +187,40 @@ export function startTraining(opts: { fetch?: typeof fetch; search?: string; url
             running = null;
         }
     };
+}
+
+// --- The year, for the back of the "this month" note ---
+
+let year: YearState = { status: API_URL ? 'loading' : 'off', totals: null };
+let yearAt = -Infinity;
+let yearPending = false;
+
+export const getYear = () => year;
+
+function setYear(next: YearState) {
+    year = next;
+    listeners.forEach((l) => l());
+}
+
+/** Fetch the year unless we have a recent one. Called when the board is opened; most visitors never need it. */
+export async function loadYear(opts: { fetch?: typeof fetch; search?: string; url?: string } = {}) {
+    const search = opts.search ?? (typeof location !== 'undefined' ? location.search : '');
+    const url = opts.url ?? API_URL;
+    if (new URLSearchParams(search).get('training') === 'demo') return setYear({ status: 'ready', totals: DEMO_YEAR });
+    if (!url) return setYear({ status: 'off', totals: null });
+    if (yearPending || (year.totals && Date.now() - yearAt < REFRESH_MS)) return;
+    yearPending = true;
+    if (!year.totals) setYear({ status: 'loading', totals: null });
+    let totals: YearTotals | null = null;
+    try {
+        const res = await (opts.fetch ?? fetch)(`${url}/training/year`);
+        totals = res.ok ? yearFromApi(await res.json()) : null;
+    } catch {
+        // Offline or the API is down: handled below, like any other bad answer.
+    }
+    yearPending = false;
+    if (totals) {
+        yearAt = Date.now();
+        setYear({ status: 'ready', totals });
+    } else if (!year.totals) setYear({ status: 'error', totals: null });
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { daysToGo, distance, duration, fromApi, getTraining, monthLabel, nextRace, sessions, startTraining } from './training';
+import { allIn, barLabel, daysToGo, distance, duration, fromApi, getTraining, getYear, loadYear, monthLabel, nextRace, sessions, startTraining, yearFromApi } from './training';
 
 const MONTH = {
     month: '2026-11',
@@ -62,6 +62,39 @@ describe('startTraining', () => {
         expect(getTraining().status).toBe('ready');
         expect(fetcher).not.toHaveBeenCalled();
         stop();
+    });
+});
+
+describe('the year', () => {
+    const YEAR = { year: 2026, updated: MONTH.updated, months: [{ ...MONTH, month: '2026-01' }, { ...MONTH, month: '2026-02' }] };
+
+    it('reads the API response and turns down anything else', () => {
+        expect(yearFromApi(YEAR)?.months.map((m) => m.month)).toEqual(['2026-01', '2026-02']);
+        expect(yearFromApi({ error: 'garmin unavailable' })).toBeNull();
+        expect(yearFromApi({ ...YEAR, months: [MONTH] })).toBeNull();
+        expect(yearFromApi({ ...YEAR, months: [null] })).toBeNull();
+    });
+
+    it('adds the sports up', () => {
+        const total = allIn(fromApi(MONTH)!);
+        expect(total.km).toBeCloseTo(99.17);
+        expect(total.hours).toBeCloseTo(17850 / 3600);
+    });
+
+    it('labels bars briefly', () => {
+        expect([0, 8.46, 9.97, 85.6, 1234.4].map(barLabel)).toEqual(['0', '8.5', '10', '86', '1,234']);
+    });
+
+    it('is fetched once, after trying again if it failed', async () => {
+        const opts = (f: unknown) => ({ fetch: f as typeof fetch, url: 'https://api.example', search: '' });
+        await loadYear(opts(async () => new Response('no', { status: 502 })));
+        expect(getYear().status).toBe('error');
+        const fetcher = vi.fn(async () => new Response(JSON.stringify(YEAR)));
+        await loadYear(opts(fetcher));
+        await loadYear(opts(fetcher));
+        expect(fetcher).toHaveBeenCalledTimes(1);
+        expect(fetcher).toHaveBeenCalledWith('https://api.example/training/year');
+        expect(getYear().totals?.months).toHaveLength(2);
     });
 });
 

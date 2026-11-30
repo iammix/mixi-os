@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { monthIn, sportOf, summarise } from './summary.mjs';
+import { monthIn, sportOf, summarise, yearIn } from './summary.mjs';
 
 describe('sportOf', () => {
     it('sorts Garmin activity types into swim, bike and run', () => {
@@ -25,6 +25,19 @@ describe('monthIn', () => {
         const late = new Date(Date.UTC(2026, 10, 30, 23, 30));
         expect(monthIn(late, 'Europe/Amsterdam')).toEqual({ month: '2026-12', start: '2026-12-01', end: '2026-12-01' });
         expect(monthIn(late, 'UTC')).toEqual({ month: '2026-11', start: '2026-11-01', end: '2026-11-30' });
+    });
+});
+
+describe('yearIn', () => {
+    it('lists the months so far, where the board is', () => {
+        expect(yearIn(new Date(Date.UTC(2026, 2, 15)), 'Europe/Amsterdam')).toEqual({
+            year: 2026,
+            months: ['2026-01', '2026-02', '2026-03'],
+            start: '2026-01-01',
+            end: '2026-03-15',
+        });
+        // New year in Amsterdam, still 2026 in UTC.
+        expect(yearIn(new Date(Date.UTC(2026, 11, 31, 23, 30)), 'Europe/Amsterdam').months).toEqual(['2027-01']);
     });
 });
 
