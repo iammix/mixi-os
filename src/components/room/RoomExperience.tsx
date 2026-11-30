@@ -13,6 +13,7 @@ import { isReading, setReading, subscribeReading } from './reading';
 import RoomScene from './RoomScene';
 import TrainingBoardCloseUp from './TrainingBoardCloseUp';
 import DrumPadPanel from './DrumPadPanel';
+import DeskControl from './DeskControl';
 import LightSwitch from './LightSwitch';
 import { useLightsOut } from './useLightsOut';
 import { WINDOW_PLACES, getWindowPlace, subscribeWindowPlace } from './windowState';
@@ -180,6 +181,8 @@ const RoomExperience: React.FC<RoomExperienceProps> = ({ children }) => {
             </div>
 
             <MusicToggle />
+
+            {phase === 'room' && !reading && <DeskControl />}
 
             <LightSwitch out={lightsAreOut} />
 

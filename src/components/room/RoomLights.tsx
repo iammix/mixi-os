@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { deskLift } from './desk';
 import { applyWeather, lookAt } from './skyLook';
 import { moonPhase } from './moon';
 import { daylight, roomNow, sunPosition } from './sun';
@@ -35,6 +36,8 @@ const WINDOW = { day: 2.0, night: 0.55 };
 const BACK = { day: 0.5, night: 0.25 };
 const FLOOR_LAMP = { day: 0, night: 4 };
 const DESK_LAMP = { day: 0, night: 1.1 };
+// With the standing desk down.
+const DESK_LAMP_HEIGHT = 1.08;
 const PICTURE_LIGHT = { day: 0.05, night: 0.32 };
 const LAMP_GLOW = { day: 0, night: 2.4 };
 const ENVIRONMENT = { day: 0.45, night: 0.25 };
@@ -150,7 +153,10 @@ const RoomLights: React.FC<{ scene: THREE.Object3D }> = ({ scene }) => {
         }
         if (back.current) back.current.intensity = between(BACK, t) * left(LEFT_WHEN_OUT.back) * dim;
         if (floorLamp.current) floorLamp.current.intensity = THREE.MathUtils.lerp(between(FLOOR_LAMP, t) * (1 - d), READING_LAMP, r);
-        if (deskLamp.current) deskLamp.current.intensity = between(DESK_LAMP, t) * (1 - d) * dim;
+        if (deskLamp.current) {
+            deskLamp.current.intensity = between(DESK_LAMP, t) * (1 - d) * dim;
+            deskLamp.current.position.y = DESK_LAMP_HEIGHT + deskLift();
+        }
         pictureLights.current.forEach((l) => l && (l.intensity = between(PICTURE_LIGHT, t) * (1 - d) * dim));
         lampMaterials.forEach((m) => (m.emissiveIntensity = THREE.MathUtils.lerp(between(LAMP_GLOW, t) * (1 - d), READING_GLOW, r)));
         root.environmentIntensity = between(ENVIRONMENT, t) * left(LEFT_WHEN_OUT.environment) * dim;
@@ -179,7 +185,7 @@ const RoomLights: React.FC<{ scene: THREE.Object3D }> = ({ scene }) => {
             <directionalLight ref={windowLight} position={[-3.8, 4, -0.6]} color="#7aa0ff" intensity={WINDOW.night} />
             <directionalLight ref={back} position={[4, 4, -2]} color="#b3c9ff" intensity={BACK.night} />
             <pointLight ref={floorLamp} position={[1.8, 1.49, 0.74]} color="#ff9138" intensity={FLOOR_LAMP.night} distance={4} decay={2} />
-            <pointLight ref={deskLamp} position={[-0.36, 1.08, -1.52]} color="#ffa64d" intensity={DESK_LAMP.night} distance={1.5} decay={2} />
+            <pointLight ref={deskLamp} position={[-0.36, DESK_LAMP_HEIGHT, -1.52]} color="#ffa64d" intensity={DESK_LAMP.night} distance={1.5} decay={2} />
             {[0.64, 1.18, 1.72].map((x, i) => (
                 <pointLight
                     key={x}

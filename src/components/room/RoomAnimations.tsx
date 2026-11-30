@@ -4,6 +4,7 @@ import { Billboard } from '@react-three/drei';
 import * as THREE from 'three';
 import { ALBUMS, coverUrl } from './albums';
 import { SWAP_SECONDS, getNowPlaying, isMusicPlaying, musicBeat, musicProgress, musicTime, secondsSinceSwap } from './musicState';
+import { LIFT_NAME, deskLift } from './desk';
 import { getPad, padLevels } from './padPlayer';
 import { isScratching, scratchSpeed, takeTurn } from './scratch';
 
@@ -394,21 +395,26 @@ export const CoffeeSteam: React.FC<{ scene: THREE.Object3D }> = ({ scene }) => {
         const surface = scene.getObjectByName('Coffee_surface') ?? scene.getObjectByName('Coffee_cup');
         if (!surface) return null;
         const box = new THREE.Box3().setFromObject(surface);
-        return new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2);
+        // With the desk down; the steam follows the mug up.
+        const lift = scene.getObjectByName(LIFT_NAME)?.position.y ?? 0;
+        return new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y - lift, (box.min.z + box.max.z) / 2);
     }, [scene]);
     const wisps = useMemo(
         () => WISPS.map((w) => ({ ...w, uniforms: { uTime: { value: 0 }, uSeed: { value: w.seed }, uStrength: { value: w.strength } } })),
         [],
     );
 
+    const steam = useRef<THREE.Group>(null);
+
     useFrame(({ clock }) => {
+        if (steam.current) steam.current.position.y = deskLift();
         const time = clock.getElapsedTime();
         wisps.forEach((w) => (w.uniforms.uTime.value = time));
     });
 
     if (!position) return null;
     return (
-        <>
+        <group ref={steam}>
             {wisps.map((w, i) => (
                 <Billboard
                     key={i}
@@ -429,6 +435,6 @@ export const CoffeeSteam: React.FC<{ scene: THREE.Object3D }> = ({ scene }) => {
                     </mesh>
                 </Billboard>
             ))}
-        </>
+        </group>
     );
 };
