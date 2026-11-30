@@ -11,6 +11,8 @@ import RaceCalendar from './RaceCalendar';
 import RoomScene from './RoomScene';
 import TrainingBoardCloseUp from './TrainingBoardCloseUp';
 import DrumPadPanel from './DrumPadPanel';
+import LightSwitch from './LightSwitch';
+import { useLightsOut } from './useLightsOut';
 import { WINDOW_PLACES, getWindowPlace, subscribeWindowPlace } from './windowState';
 import { registerScreenOverlay } from './screenSpace';
 import './room.css';
@@ -64,6 +66,7 @@ const RoomExperience: React.FC<RoomExperienceProps> = ({ children }) => {
             clearTimeout(timer);
         };
     }, []);
+    const lightsAreOut = useLightsOut();
     const popupOpenRef = useRef(false);
     popupOpenRef.current = booksOpen || album !== null || painting !== null || racesOpen || trainingOpen || padOpen;
     const screenOverlay = useRef<HTMLDivElement>(null);
@@ -130,7 +133,7 @@ const RoomExperience: React.FC<RoomExperienceProps> = ({ children }) => {
     }, [enter, leave]);
 
     return (
-        <div className="room-root">
+        <div className={`room-root ${lightsAreOut ? 'lights-out' : ''}`}>
             <Canvas
                 className="room-canvas"
                 shadows
@@ -169,6 +172,8 @@ const RoomExperience: React.FC<RoomExperienceProps> = ({ children }) => {
             </div>
 
             <MusicToggle />
+
+            <LightSwitch out={lightsAreOut} />
 
             {booksOpen && <BookShelf onClose={closeBooks} />}
 
