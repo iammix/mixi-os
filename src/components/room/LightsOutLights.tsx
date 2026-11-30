@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
+import { deskLift } from './desk';
 import { SHADE_NAME, landing } from './lightsOut';
 import { useDarkness } from './useDarkness';
 import { useReadingLight } from './useReadingLight';
@@ -13,7 +14,8 @@ import { useReadingLight } from './useReadingLight';
 // (it pools on the desk under the lamp on the way, as a desk lamp does). Left alone (or on a touch screen) the lamp wanders slowly
 // on its own; while the computer is in use it points at the keyboard.
 //
-// Positions are three.js (Blender x, z, -y).
+// Positions are three.js (Blender x, z, -y), with the standing desk down: the glow and the lamp ride up
+// with it.
 
 RectAreaLightUniformsLib.init();
 
@@ -53,6 +55,7 @@ const LightsOutLights: React.FC<{ scene: THREE.Object3D; zoomed: boolean }> = ({
         () => ({
             raycaster: new THREE.Raycaster(),
             aim: new THREE.Vector3(),
+            shade: new THREE.Vector3(),
             dir: new THREE.Vector3(),
             turn: new THREE.Quaternion(),
             down: new THREE.Vector3(0, -1, 0),
@@ -83,7 +86,12 @@ const LightsOutLights: React.FC<{ scene: THREE.Object3D; zoomed: boolean }> = ({
         // Out of the way while someone reads by the floor lamp.
         const d = Math.max(0, darkness.current) * (1 - Math.max(0, readingLight.current));
         const delta = Math.min(rawDelta, 0.1);
+        const lift = deskLift();
+        tmp.shade.copy(SHADE);
+        tmp.shade.y += lift;
+        lamp.current?.position.copy(tmp.shade);
         if (screen.current) {
+            screen.current.position.y = SCREEN.y + lift;
             // A screen's light breathes a little as what's on it changes.
             const flicker = 1 + 0.04 * Math.sin(clock.elapsedTime * 1.7) + 0.025 * Math.sin(clock.elapsedTime * 4.3);
             screen.current.intensity = SCREEN_GLOW * d * flicker;
@@ -98,8 +106,10 @@ const LightsOutLights: React.FC<{ scene: THREE.Object3D; zoomed: boolean }> = ({
         // Where the beam should be: the keyboard, the spot under the mouse, or a slow wander.
         const { aim } = tmp;
         const t = clock.elapsedTime;
-        if (zoomed) aim.copy(KEYBOARD);
-        else if (performance.now() - pointer.current.moved < IDLE_MS) {
+        if (zoomed) {
+            aim.copy(KEYBOARD);
+            aim.y += lift;
+        } else if (performance.now() - pointer.current.moved < IDLE_MS) {
             tmp.raycaster.setFromCamera(pointer.current.ndc, camera);
             if (!landing(tmp.raycaster.ray, aim)) aim.copy(target.position);
         } else aim.set(-0.7 + 1.1 * Math.sin(t * 0.21), 0, -0.5 + 0.8 * Math.sin(t * 0.13 + 1));
@@ -108,7 +118,7 @@ const LightsOutLights: React.FC<{ scene: THREE.Object3D; zoomed: boolean }> = ({
 
         // The shade turns part of the way towards the beam.
         if (shade) {
-            tmp.dir.copy(target.position).sub(SHADE).normalize();
+            tmp.dir.copy(target.position).sub(tmp.shade).normalize();
             tmp.turn.setFromUnitVectors(tmp.down, tmp.dir);
             tmp.none.identity().slerp(tmp.turn, SHADE_FOLLOW * d);
             shade.mesh.quaternion.copy(shade.rest).premultiply(tmp.none);

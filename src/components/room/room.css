@@ -1047,6 +1047,60 @@
     }
 }
 
+/* The standing desk's buttons, above the light switch. */
+.room-desk {
+    position: absolute;
+    right: 12px;
+    bottom: 68px;
+    z-index: 100000;
+    display: flex;
+    align-items: stretch;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 6px;
+    overflow: hidden;
+    background: rgba(0, 0, 0, 0.55);
+}
+
+.room-desk button {
+    min-width: 36px;
+    min-height: 40px;
+    padding: 6px 10px;
+    border: 0;
+    border-left: 1px solid rgba(255, 255, 255, 0.2);
+    background: none;
+    color: rgba(255, 244, 230, 0.85);
+    font-family: Terminal, monospace;
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-align: left;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+}
+
+.room-desk button:first-child {
+    border-left: 0;
+}
+
+.room-desk button:hover,
+.room-desk button:active {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.room-desk button:focus-visible {
+    outline: 2px solid rgba(255, 244, 230, 0.8);
+    outline-offset: -2px;
+}
+
+/* Wide enough for three digits, so the arrows don't move under the pointer. */
+.room-desk .room-desk-height {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 72px;
+}
+
 /* Reading in the lounge chair (ReadingBook): the room goes dark round the floor lamp and a book opens
    beside it, over the right of a wide window or the bottom of a tall one. Below the music button and
    the light switch, which keep working. */

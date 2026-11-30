@@ -24,6 +24,8 @@ import ChristmasLights from './ChristmasLights';
 import LightsOutLights from './LightsOutLights';
 import DrumPad from './DrumPad';
 import { isDrumPad } from './beats';
+import StandingDesk from './StandingDesk';
+import { LIFT_NAME, SITTING, STANDING, deskAction, deskLift, moveDeskTo, toggleDesk } from './desk';
 
 export const MODEL_URL = `${import.meta.env.BASE_URL}models/room.glb`;
 const DRACO_URL = `${import.meta.env.BASE_URL}draco/`;
@@ -108,6 +110,8 @@ function findByName(root: THREE.Object3D, name: string) {
 function useRoomPoses(scene: THREE.Group) {
     return useMemo(() => {
         scene.updateMatrixWorld(true);
+        // How far up the desk is, if the (cached) model has been moved already.
+        const lift = scene.getObjectByName(LIFT_NAME)?.position.y ?? 0;
 
         // Hero pose: copy the isometric camera from the .blend file.
         const heroNode = findByName(scene, HERO_CAMERA_NAME);
@@ -142,7 +146,8 @@ function useRoomPoses(scene: THREE.Group) {
               );
         const screenSize = box.getSize(new THREE.Vector3());
         const screen: Pose = {
-            target: box.getCenter(new THREE.Vector3()),
+            // With the desk down; CameraRig follows it up.
+            target: box.getCenter(new THREE.Vector3()).sub(new THREE.Vector3(0, lift, 0)),
             quaternion: new THREE.Quaternion(),
             distance: SCREEN_CAMERA_DISTANCE,
         };
@@ -217,6 +222,7 @@ const CameraRig: React.FC<CameraRigProps> = ({ zoomed, reading, hero, screen, sc
     const tmp = useMemo(
         () => ({
             target: new THREE.Vector3(),
+            screen: new THREE.Vector3(),
             quat: new THREE.Quaternion(),
             back: new THREE.Vector3(),
             orbitQuat: new THREE.Quaternion(),
@@ -282,7 +288,10 @@ const CameraRig: React.FC<CameraRigProps> = ({ zoomed, reading, hero, screen, sc
         tmp.orbitQuat.setFromAxisAngle(tmp.pitchAxis, o.pitch * (1 - e) * (1 - s) + NOOK_PITCH * s);
         tmp.quat.multiply(tmp.orbitQuat);
 
-        tmp.target.lerpVectors(hero.target, screen.target, e);
+        // The monitor, wherever the standing desk has it.
+        tmp.screen.copy(screen.target);
+        tmp.screen.y += deskLift();
+        tmp.target.lerpVectors(hero.target, tmp.screen, e);
         tmp.quat.slerp(screen.quaternion, e);
         const distance = THREE.MathUtils.lerp(hero.distance, screen.distance, e);
         tmp.back.set(0, 0, 1).applyQuaternion(tmp.quat);
@@ -314,7 +323,7 @@ const CameraRig: React.FC<CameraRigProps> = ({ zoomed, reading, hero, screen, sc
             const px = getScreenSize();
             const w = screenSize.x;
             const h = screenSize.y;
-            const c = screen.target;
+            const c = tmp.screen;
             const toPx = (v: THREE.Vector3) => {
                 v.project(cam);
                 v.set(((v.x + 1) / 2) * size.width, ((1 - v.y) / 2) * size.height, 0);
@@ -363,7 +372,8 @@ type Clickable =
     | { kind: 'speaker' }
     | { kind: 'pad' }
     | { kind: 'window' }
-    | { kind: 'chair' };
+    | { kind: 'chair' }
+    | { kind: 'desk'; action: 'up' | 'down' | 'toggle' };
 
 /** What clicking this part of the room does, if anything. */
 const clickableFor = (object: THREE.Object3D | null): Clickable | null => {
@@ -376,6 +386,8 @@ const clickableFor = (object: THREE.Object3D | null): Clickable | null => {
         if (/^Speaker[ _]/.test(o.name)) return { kind: 'speaker' };
         if (isWindow(o.name)) return { kind: 'window' };
         if (isReadingChair(o.name)) return { kind: 'chair' };
+        const desk = deskAction(o.name);
+        if (desk) return { kind: 'desk', action: desk };
         const painting = paintingFor(o.name);
         if (painting) return { kind: 'painting', painting };
         // The records filed in the rack open their own tracklist; the other sleeves open the crate.
@@ -399,7 +411,8 @@ const RoomScene: React.FC<RoomSceneProps> = ({ zoomed, reading, screenOverlay, o
     // While looking around the room, the bike links to Strava, the records open their tracklists,
     // the paintings open their stories, the tri bag unfolds the race calendar, the cork board
     // comes up close, the speakers skip to the next song, the drum pad opens up, the window
-    // switches between home and Rotterdam and the lounge chair is for reading in.
+    // switches between home and Rotterdam, the lounge chair is for reading in and the desk goes up
+    // and down.
     const onRoomHover = useCallback(
         (e: ThreeEvent<PointerEvent>) => {
             // Only the nearest hit counts, not whatever is behind it.
@@ -428,6 +441,10 @@ const RoomScene: React.FC<RoomSceneProps> = ({ zoomed, reading, screenOverlay, o
             else if (target?.kind === 'pad') onPadClick();
             else if (target?.kind === 'window') toggleWindowPlace();
             else if (target?.kind === 'chair') onChairClick();
+            else if (target?.kind === 'desk') {
+                if (target.action === 'toggle') toggleDesk();
+                else moveDeskTo(target.action === 'up' ? STANDING : SITTING);
+            }
         },
         [busy, onAlbumClick, onPaintingClick, onRacesClick, onTrainingClick, onPadClick, onChairClick],
     );
@@ -461,6 +478,7 @@ const RoomScene: React.FC<RoomSceneProps> = ({ zoomed, reading, screenOverlay, o
 
     return (
         <>
+            <StandingDesk scene={scene} />
             <RoomLights scene={scene} />
             <primitive object={scene} onPointerMove={onRoomHover} onPointerOut={onRoomLeave} onClick={onRoomClick} />
             <RecordPlayerAndSpeakers scene={scene} />
