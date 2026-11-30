@@ -1046,3 +1046,209 @@
         transition: none;
     }
 }
+
+/* Reading in the lounge chair (ReadingBook): the room goes dark round the floor lamp and a book opens
+   beside it, over the right of a wide window or the bottom of a tall one. Below the music button and
+   the light switch, which keep working. */
+.room-root::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: #0d0b0a;
+    opacity: 0;
+    transition: opacity 1.8s ease;
+}
+
+.room-root.reading::after {
+    opacity: 0.8;
+}
+
+.room-app {
+    transition: filter 1.8s ease;
+}
+
+.room-root.reading .room-app {
+    filter: brightness(0.25);
+}
+
+.room-reading {
+    position: absolute;
+    inset: 0;
+    z-index: 99999;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 16px 4vw 76px 50%;
+    perspective: 1600px;
+}
+
+.room-reading-book {
+    position: relative;
+    display: flex;
+    width: 100%;
+    max-width: 720px;
+    height: min(470px, 100%);
+    padding: 8px 10px;
+    border-radius: 5px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+    color: #2c2219;
+    font-family: Georgia, 'Times New Roman', serif;
+    /* Once the camera has come most of the way in. */
+    animation: room-reading-open 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) 1.1s backwards;
+}
+
+.room-reading-page {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: #f2e6cb;
+}
+
+.room-reading-left {
+    flex: 0 0 38%;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 24px 18px;
+    border-radius: 3px 0 0 3px;
+    text-align: center;
+    box-shadow: inset -26px 0 30px -22px rgba(70, 40, 10, 0.5);
+}
+
+.room-reading-right {
+    flex: 1;
+    padding: 34px 28px 12px 32px;
+    border-radius: 0 3px 3px 0;
+    box-shadow: inset 26px 0 30px -22px rgba(70, 40, 10, 0.5);
+}
+
+.room-reading-author,
+.room-reading-where {
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #6a5540;
+}
+
+.room-reading-title {
+    margin: 0;
+    font-family: inherit;
+    font-size: 22px;
+    font-weight: normal;
+    line-height: 1.25;
+    color: inherit;
+}
+
+.room-reading-year,
+.room-reading-credit {
+    font-size: 12px;
+    font-style: italic;
+    color: #6a5540;
+}
+
+.room-reading-passage {
+    display: block;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    animation: room-reading-turn 0.45s ease;
+}
+
+.room-reading-passage p {
+    margin: 12px 0;
+    font-family: inherit;
+    font-size: 15.5px;
+    line-height: 1.6;
+    color: inherit;
+}
+
+.room-reading-nav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding-top: 8px;
+    font-size: 12px;
+    color: #6a5540;
+}
+
+.room-reading-nav button,
+.room-reading-close {
+    border: 0;
+    background: transparent;
+    color: #6a5540;
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.room-reading-nav button {
+    padding: 6px 12px;
+    font-size: 17px;
+}
+
+.room-reading-close {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    padding: 6px 8px;
+    font-style: italic;
+}
+
+.room-reading-nav button:focus-visible,
+.room-reading-close:focus-visible {
+    outline: 1px solid #6a5540;
+    border-radius: 3px;
+}
+
+@keyframes room-reading-open {
+    from { opacity: 0; transform: translateY(24px) rotateY(-38deg) scale(0.92); }
+}
+
+@keyframes room-reading-turn {
+    from { opacity: 0; transform: translateX(10px); }
+}
+
+.room-reading-byline {
+    display: none;
+    margin: 0 84px 6px 0;
+    font-size: 13px;
+    font-style: italic;
+}
+
+@media (max-width: 1100px) {
+    .room-reading-left {
+        display: none;
+    }
+    .room-reading-byline {
+        display: block;
+    }
+    .room-reading-right {
+        border-radius: 3px;
+        box-shadow: none;
+    }
+}
+
+@media (max-aspect-ratio: 1/1) {
+    .room-reading {
+        align-items: flex-end;
+        justify-content: center;
+        padding: 50vh 12px 76px;
+    }
+    .room-reading-right {
+        padding: 32px 18px 6px 20px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .room-reading-book,
+    .room-reading-passage {
+        animation: none;
+    }
+    .room-root::after,
+    .room-app {
+        transition: none;
+    }
+}

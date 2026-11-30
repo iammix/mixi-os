@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { useProgress } from '@react-three/drei';
 import * as THREE from 'three';
@@ -8,6 +8,8 @@ import { getNowPlaying } from './musicState';
 import MusicToggle from './MusicToggle';
 import PaintingInfo from './PaintingInfo';
 import RaceCalendar from './RaceCalendar';
+import ReadingBook from './ReadingBook';
+import { isReading, setReading, subscribeReading } from './reading';
 import RoomScene from './RoomScene';
 import TrainingBoardCloseUp from './TrainingBoardCloseUp';
 import DrumPadPanel from './DrumPadPanel';
@@ -51,6 +53,10 @@ const RoomExperience: React.FC<RoomExperienceProps> = ({ children }) => {
     const [padOpen, setPadOpen] = useState(false);
     const openPad = useCallback(() => setPadOpen(true), []);
     const closePad = useCallback(() => setPadOpen(false), []);
+    const reading = useSyncExternalStore(subscribeReading, isReading);
+    const sitDown = useCallback(() => setReading(true), []);
+    const standUp = useCallback(() => setReading(false), []);
+    useEffect(() => standUp, [standUp]);
     // A small note saying which view is outside the window, shown for a moment when it's switched.
     const [windowNote, setWindowNote] = useState<string | null>(null);
     useEffect(() => {
@@ -68,7 +74,7 @@ const RoomExperience: React.FC<RoomExperienceProps> = ({ children }) => {
     }, []);
     const lightsAreOut = useLightsOut();
     const popupOpenRef = useRef(false);
-    popupOpenRef.current = booksOpen || album !== null || painting !== null || racesOpen || trainingOpen || padOpen;
+    popupOpenRef.current = booksOpen || album !== null || painting !== null || racesOpen || trainingOpen || padOpen || reading;
     const screenOverlay = useRef<HTMLDivElement>(null);
     useEffect(() => {
         registerScreenOverlay(screenOverlay.current);
@@ -133,7 +139,7 @@ const RoomExperience: React.FC<RoomExperienceProps> = ({ children }) => {
     }, [enter, leave]);
 
     return (
-        <div className={`room-root ${lightsAreOut ? 'lights-out' : ''}`}>
+        <div className={`room-root ${lightsAreOut ? 'lights-out' : ''} ${reading ? 'reading' : ''}`}>
             <Canvas
                 className="room-canvas"
                 shadows
@@ -143,6 +149,7 @@ const RoomExperience: React.FC<RoomExperienceProps> = ({ children }) => {
                 <Suspense fallback={null}>
                     <RoomScene
                         zoomed={zoomed}
+                        reading={reading}
                         screenOverlay={screenOverlay}
                         onArrive={handleArrive}
                         onBooksClick={openBooks}
@@ -151,13 +158,14 @@ const RoomExperience: React.FC<RoomExperienceProps> = ({ children }) => {
                         onRacesClick={openRaces}
                         onTrainingClick={openTraining}
                         onPadClick={openPad}
+                        onChairClick={sitDown}
                     />
                 </Suspense>
             </Canvas>
 
             <Loader />
 
-            <div className={`room-hint ${phase === 'room' ? 'visible' : ''}`}>
+            <div className={`room-hint ${phase === 'room' && !reading ? 'visible' : ''}`}>
                 <span className="room-hint-mouse" />
                 drag to look around - scroll to use the computer
             </div>
@@ -186,6 +194,8 @@ const RoomExperience: React.FC<RoomExperienceProps> = ({ children }) => {
             {trainingOpen && <TrainingBoardCloseUp onClose={closeTraining} />}
 
             {padOpen && <DrumPadPanel onClose={closePad} />}
+
+            {reading && <ReadingBook onClose={standUp} />}
 
             {phase === 'app' && (
                 <button className="room-exit" onClick={leave} aria-label="Back to the room">

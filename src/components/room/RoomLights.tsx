@@ -6,6 +6,7 @@ import { applyWeather, lookAt } from './skyLook';
 import { moonPhase } from './moon';
 import { daylight, roomNow, sunPosition } from './sun';
 import { useDarkness } from './useDarkness';
+import { useReadingLight } from './useReadingLight';
 import { getWeather } from './weather';
 import { WINDOW_PLACES, getWindowPlace } from './windowState';
 
@@ -18,6 +19,9 @@ import { WINDOW_PLACES, getWindowPlace } from './windowState';
 // With the lights out (lightsOut) the lamps and the soft fill go off: what's left is the light
 // through the window (moonlight as bright as tonight's moon is full, or the day if it's daytime)
 // and the lights in LightsOutLights and ChristmasLights.
+//
+// While someone reads in the lounge chair (reading) the floor lamp warms up, whatever the time or
+// the light switch, and everything else dims.
 
 type Setting = { day: number; night: number };
 const between = ({ day, night }: Setting, t: number) => night + (day - night) * t;
@@ -41,6 +45,11 @@ const LEFT_WHEN_OUT = { hemi: 0.07, key: 0.04, fill: 0.04, back: 0.12, environme
 const MOON = 0.06;
 const MOON_FULL = 1.1;
 
+// While reading: how much of every other light is left, and the floor lamp's light and glow.
+const LEFT_WHEN_READING = 0.22;
+const READING_LAMP = 5.5;
+const READING_GLOW = 2.6;
+
 const COLORS = {
     hemiSky: { day: new THREE.Color('#fff4e6'), night: new THREE.Color('#aab6e6') },
     hemiGround: { day: new THREE.Color('#4a3a2c'), night: new THREE.Color('#2a1f18') },
@@ -49,7 +58,7 @@ const COLORS = {
     moon: new THREE.Color('#6f8fff'),
 };
 
-// Lamp shades whose glow follows the lamps (set up in RoomScene's MATERIAL_TWEAKS).
+// The floor lamp's shade, whose glow follows it (set up in RoomScene's MATERIAL_TWEAKS).
 const LAMP_MATERIALS = /lamp diffuser|backlit linen/i;
 // How quickly the room catches up with the light outside (per second).
 const EASE = 1.2;
@@ -68,6 +77,7 @@ const RoomLights: React.FC<{ scene: THREE.Object3D }> = ({ scene }) => {
     const pictureLights = useRef<(THREE.PointLight | null)[]>([]);
     const state = useRef({ shown: -1, target: 1, sunColor: new THREE.Color('#ffffff'), checked: -Infinity, place: getWindowPlace(), moon: 0 });
     const darkness = useDarkness();
+    const readingLight = useReadingLight();
 
     // Soft image-based light so metals and glossy surfaces have something to reflect.
     useEffect(() => {
@@ -116,31 +126,34 @@ const RoomLights: React.FC<{ scene: THREE.Object3D }> = ({ scene }) => {
         // How much of a light is left with the lights (partly) out.
         const d = Math.max(0, darkness.current);
         const left = (share: number) => 1 - (1 - share) * d;
+        // ...and with someone reading: the floor lamp comes up, the rest goes down.
+        const r = Math.max(0, readingLight.current);
+        const dim = 1 - (1 - LEFT_WHEN_READING) * r;
 
         if (hemi.current) {
-            hemi.current.intensity = between(HEMI, t) * left(LEFT_WHEN_OUT.hemi);
+            hemi.current.intensity = between(HEMI, t) * left(LEFT_WHEN_OUT.hemi) * dim;
             hemi.current.color.lerpColors(COLORS.hemiSky.night, COLORS.hemiSky.day, t);
             hemi.current.groundColor.lerpColors(COLORS.hemiGround.night, COLORS.hemiGround.day, t);
         }
         if (key.current) {
-            key.current.intensity = between(KEY, t) * left(LEFT_WHEN_OUT.key);
+            key.current.intensity = between(KEY, t) * left(LEFT_WHEN_OUT.key) * dim;
             key.current.color.lerpColors(COLORS.key.night, COLORS.key.day, t);
         }
         if (fill.current) {
-            fill.current.intensity = between(FILL, t) * left(LEFT_WHEN_OUT.fill);
+            fill.current.intensity = between(FILL, t) * left(LEFT_WHEN_OUT.fill) * dim;
             fill.current.color.lerpColors(COLORS.fill.night, COLORS.fill.day, t);
         }
         if (windowLight.current) {
             const moonlit = between({ day: WINDOW.day, night: MOON + MOON_FULL * s.moon }, t);
-            windowLight.current.intensity = THREE.MathUtils.lerp(between(WINDOW, t), moonlit, d);
+            windowLight.current.intensity = THREE.MathUtils.lerp(between(WINDOW, t), moonlit, d) * dim;
             windowLight.current.color.lerpColors(COLORS.moon, s.sunColor, t);
         }
-        if (back.current) back.current.intensity = between(BACK, t) * left(LEFT_WHEN_OUT.back);
-        if (floorLamp.current) floorLamp.current.intensity = between(FLOOR_LAMP, t) * (1 - d);
-        if (deskLamp.current) deskLamp.current.intensity = between(DESK_LAMP, t) * (1 - d);
-        pictureLights.current.forEach((l) => l && (l.intensity = between(PICTURE_LIGHT, t) * (1 - d)));
-        lampMaterials.forEach((m) => (m.emissiveIntensity = between(LAMP_GLOW, t) * (1 - d)));
-        root.environmentIntensity = between(ENVIRONMENT, t) * left(LEFT_WHEN_OUT.environment);
+        if (back.current) back.current.intensity = between(BACK, t) * left(LEFT_WHEN_OUT.back) * dim;
+        if (floorLamp.current) floorLamp.current.intensity = THREE.MathUtils.lerp(between(FLOOR_LAMP, t) * (1 - d), READING_LAMP, r);
+        if (deskLamp.current) deskLamp.current.intensity = between(DESK_LAMP, t) * (1 - d) * dim;
+        pictureLights.current.forEach((l) => l && (l.intensity = between(PICTURE_LIGHT, t) * (1 - d) * dim));
+        lampMaterials.forEach((m) => (m.emissiveIntensity = THREE.MathUtils.lerp(between(LAMP_GLOW, t) * (1 - d), READING_GLOW, r)));
+        root.environmentIntensity = between(ENVIRONMENT, t) * left(LEFT_WHEN_OUT.environment) * dim;
     });
 
     return (

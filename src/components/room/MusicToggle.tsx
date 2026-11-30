@@ -14,6 +14,7 @@ import { stopPad } from './padPlayer';
 import { needleDrop, needleEvent, needleLift, quietNeedle, recordLands, scratchSound, setRecordVolume, startScratchSound, stopScratchSound } from './recordSounds';
 import { getPad } from './padPlayer';
 import { subscribeScratch } from './scratch';
+import { MURMUR, MURMUR_SECONDS, isReading, subscribeReading } from './reading';
 import { RECORD_LANDS_AT } from './RoomAnimations';
 
 // The audio for whatever track is on the turntable (see albums.ts), played in shuffle (see musicState).
@@ -90,6 +91,7 @@ const MusicToggle: React.FC = () => {
     const settledState = useRef<number | null>(null);
     /** Whether to put the music back on when the drum pad stops holding it. */
     const resumeAfterHold = useRef(false);
+    const volume = useRef(isReading() ? VOLUME * MURMUR : VOLUME);
 
     useEffect(() => {
         let cancelled = false;
@@ -116,8 +118,8 @@ const MusicToggle: React.FC = () => {
                 playerVars: { controls: 0, playsinline: 1 },
                 events: {
                     onReady: () => {
-                        player.current?.setVolume(VOLUME);
-                        setRecordVolume(VOLUME / 100);
+                        player.current?.setVolume(volume.current);
+                        setRecordVolume(volume.current / 100);
                         registerMusicSource(player.current);
                         // Starts playing (or cues whatever was picked meanwhile) via the effect below.
                         setReady(true);
@@ -202,6 +204,29 @@ const MusicToggle: React.FC = () => {
             }),
         [],
     );
+
+    // The music drops to a murmur while someone reads in the chair, and comes back up afterwards.
+    useEffect(() => {
+        let timer = 0;
+        const unsubscribe = subscribeReading(() => {
+            window.clearInterval(timer);
+            const from = volume.current;
+            const to = isReading() ? VOLUME * MURMUR : VOLUME;
+            const startedAt = performance.now();
+            timer = window.setInterval(() => {
+                const t = Math.min(1, (performance.now() - startedAt) / (MURMUR_SECONDS * 1000));
+                volume.current = from + (to - from) * t;
+                setRecordVolume(volume.current / 100);
+                // Until the player is ready it has no methods yet; it takes the volume once it is.
+                if (typeof player.current?.setVolume === 'function') player.current.setVolume(volume.current);
+                if (t === 1) window.clearInterval(timer);
+            }, 50);
+        });
+        return () => {
+            unsubscribe();
+            window.clearInterval(timer);
+        };
+    }, []);
 
     // Scratching the record while a song plays: the song can't be scratched for real (it's YouTube),
     // so it pauses under a scratch sound and then carries on from as far on or back as the record

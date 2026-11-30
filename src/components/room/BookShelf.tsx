@@ -1,40 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-
-// The books stacked on the side table, top to bottom.
-const BOOKS = [
-    {
-        title: 'Capital in the Twenty-First Century',
-        author: 'Thomas Piketty',
-        year: '2013',
-        note: 'Two centuries of data on wealth and inequality, and why returns on capital tend to outpace growth.',
-        spine: '#f6f2ea',
-        ink: '#b3261e',
-    },
-    {
-        title: 'The Right to Be Lazy',
-        author: 'Paul Lafargue',
-        year: '1883',
-        note: "A short, sharp polemic against the worship of work - an argument for leisure that still lands.",
-        spine: '#7a5a3c',
-        ink: '#d8c08a',
-    },
-    {
-        title: 'In Search of Lost Time',
-        author: 'Marcel Proust',
-        year: '1913-1927',
-        note: 'Seven volumes on memory, time and desire - the madeleine, and everything that follows it.',
-        spine: '#2f4a3a',
-        ink: '#d8c08a',
-    },
-    {
-        title: 'Ethics',
-        author: 'Baruch Spinoza',
-        year: '1677',
-        note: 'God, nature and the mind laid out like geometry, axiom by axiom - and a way to freedom through understanding what moves us.',
-        spine: '#5a1f24',
-        ink: '#d8c08a',
-    },
-];
+import { BOOKS } from './bookStack';
 
 type BookShelfProps = {
     onClose: () => void;

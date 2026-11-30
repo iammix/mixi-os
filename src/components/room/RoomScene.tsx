@@ -3,6 +3,7 @@ import { ThreeEvent, useFrame, useThree } from '@react-three/fiber';
 import { OrthographicCamera, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { getNowPlaying, playNext } from './musicState';
+import { isReadingChair } from './reading';
 import { paintingFor } from './paintings';
 import { opensRaceCalendar } from './races';
 import { isInWindowView, isWindow, toggleWindowPlace } from './windowState';
@@ -72,6 +73,15 @@ const SCREEN_CAMERA_DISTANCE = 0.7;
 // Breathing room around the monitor at full zoom, so it still reads as a monitor on a desk.
 const SCREEN_MARGIN = 1.35;
 const ZOOM_DURATION = 1.8;
+
+// Reading in the lounge chair: the corner it comes in on (the chair, the side table and the floor
+// lamp), how much of it must fit (metres), and how far the camera comes down towards sitting height
+// (radians). The book takes the right of a wide window, or the bottom of a tall one.
+const NOOK = new THREE.Vector3(0.95, 0.75, 0.62);
+const NOOK_WIDTH = 2.3;
+const NOOK_HEIGHT = 2.1;
+const NOOK_PITCH = 0.2;
+const NOOK_SHARE = 0.5;
 
 // How far visitors can turn the room by dragging (radians), and how strongly a drag turns it.
 const MAX_YAW = 0.45;
@@ -150,6 +160,7 @@ function useScreenAspect(screenSize: THREE.Vector3) {
 
 type CameraRigProps = {
     zoomed: boolean;
+    reading: boolean;
     hero: Pose;
     screen: Pose;
     screenSize: THREE.Vector3;
@@ -157,15 +168,16 @@ type CameraRigProps = {
     onArrive: (zoomed: boolean) => void;
 };
 
-const CameraRig: React.FC<CameraRigProps> = ({ zoomed, hero, screen, screenSize, screenOverlay, onArrive }) => {
+const CameraRig: React.FC<CameraRigProps> = ({ zoomed, reading, hero, screen, screenSize, screenOverlay, onArrive }) => {
     const camRef = useRef<THREE.OrthographicCamera>(null);
     const progress = useRef(0);
+    const sitting = useRef(0);
     const notified = useRef<boolean | null>(false);
     const size = useThree((s) => s.size);
     const gl = useThree((s) => s.gl);
     const orbit = useRef({ yaw: 0, pitch: 0, targetYaw: 0, targetPitch: 0 });
-    const zoomedRef = useRef(zoomed);
-    zoomedRef.current = zoomed;
+    const stillRef = useRef(zoomed || reading);
+    stillRef.current = zoomed || reading;
 
     // Drag to turn the room a little (only while zoomed out).
     useEffect(() => {
@@ -173,7 +185,7 @@ const CameraRig: React.FC<CameraRigProps> = ({ zoomed, hero, screen, screenSize,
         let last: { x: number; y: number } | null = null;
         const down = (e: PointerEvent) => {
             // A hand on the record is scratching it, not turning the room (see ScratchControl).
-            if (zoomedRef.current || isRecordGrabbed()) return;
+            if (stillRef.current || isRecordGrabbed()) return;
             last = { x: e.clientX, y: e.clientY };
             el.setPointerCapture(e.pointerId);
             el.style.cursor = 'grabbing';
@@ -213,6 +225,8 @@ const CameraRig: React.FC<CameraRigProps> = ({ zoomed, hero, screen, screenSize,
             tl: new THREE.Vector3(),
             tr: new THREE.Vector3(),
             bl: new THREE.Vector3(),
+            nook: new THREE.Vector3(),
+            axis: new THREE.Vector3(),
         }),
         [],
     );
@@ -236,32 +250,51 @@ const CameraRig: React.FC<CameraRigProps> = ({ zoomed, hero, screen, screenSize,
             onArrive(zoomed);
         }
 
+        const sit = reading ? 1 : 0;
+        sitting.current = sit > sitting.current ? Math.min(sit, sitting.current + step) : Math.max(sit, sitting.current - step);
+
         const e = easeInOutCubic(progress.current);
+        const s = easeInOutCubic(sitting.current);
         const aspect = size.width / size.height;
 
         // Hero: fit the whole Blender frame. Screen: the monitor plus a margin around it.
         const heroH = aspect >= 1 ? HERO_VIEW_SIZE : HERO_VIEW_SIZE / aspect;
         const screenH = Math.max(screenSize.y, screenSize.x / aspect) * SCREEN_MARGIN;
-        const viewH = Math.exp(THREE.MathUtils.lerp(Math.log(heroH), Math.log(screenH), e));
+        // Nook: fit it in the part of the window the book leaves free.
+        const wide = aspect >= 1;
+        const nookH = wide
+            ? Math.max(NOOK_HEIGHT, NOOK_WIDTH / (aspect * NOOK_SHARE))
+            : Math.max(NOOK_WIDTH / aspect, NOOK_HEIGHT / NOOK_SHARE);
+        const logH = THREE.MathUtils.lerp(Math.log(heroH), Math.log(screenH), e);
+        const viewH = Math.exp(THREE.MathUtils.lerp(logH, Math.log(nookH), s));
 
         // Ease the drag rotation, and fade it out as we zoom in.
         const o = orbit.current;
-        if (zoomed) {
+        if (zoomed || reading) {
             o.targetYaw = 0;
             o.targetPitch = 0;
         }
         const damp = 1 - Math.exp(-Math.min(delta, 0.05) * 8);
         o.yaw += (o.targetYaw - o.yaw) * damp;
         o.pitch += (o.targetPitch - o.pitch) * damp;
-        tmp.orbitQuat.setFromAxisAngle(tmp.yawAxis, o.yaw * (1 - e));
+        tmp.orbitQuat.setFromAxisAngle(tmp.yawAxis, o.yaw * (1 - e) * (1 - s));
         tmp.quat.copy(hero.quaternion).premultiply(tmp.orbitQuat);
-        tmp.orbitQuat.setFromAxisAngle(tmp.pitchAxis, o.pitch * (1 - e));
+        tmp.orbitQuat.setFromAxisAngle(tmp.pitchAxis, o.pitch * (1 - e) * (1 - s) + NOOK_PITCH * s);
         tmp.quat.multiply(tmp.orbitQuat);
 
         tmp.target.lerpVectors(hero.target, screen.target, e);
         tmp.quat.slerp(screen.quaternion, e);
         const distance = THREE.MathUtils.lerp(hero.distance, screen.distance, e);
         tmp.back.set(0, 0, 1).applyQuaternion(tmp.quat);
+
+        if (s > 0) {
+            // Off to the left of the window, or the top of a tall one, beside the book.
+            const shift = (1 - NOOK_SHARE) / 2;
+            tmp.nook.copy(NOOK);
+            if (wide) tmp.nook.addScaledVector(tmp.axis.set(1, 0, 0).applyQuaternion(tmp.quat), nookH * aspect * shift);
+            else tmp.nook.addScaledVector(tmp.axis.set(0, 1, 0).applyQuaternion(tmp.quat), -nookH * shift);
+            tmp.target.lerp(tmp.nook, s);
+        }
 
         cam.position.copy(tmp.target).addScaledVector(tmp.back, distance);
         cam.quaternion.copy(tmp.quat);
@@ -302,6 +335,8 @@ const CameraRig: React.FC<CameraRigProps> = ({ zoomed, hero, screen, screenSize,
 
 type RoomSceneProps = {
     zoomed: boolean;
+    /** Someone's reading in the lounge chair: the room just sits there meanwhile. */
+    reading: boolean;
     screenOverlay: React.RefObject<HTMLDivElement>;
     onArrive: (zoomed: boolean) => void;
     onBooksClick: () => void;
@@ -315,6 +350,8 @@ type RoomSceneProps = {
     onTrainingClick: () => void;
     /** The drum pad by the turntable was clicked: open it up close. */
     onPadClick: () => void;
+    /** The lounge chair was clicked: sit down and read. */
+    onChairClick: () => void;
 };
 
 type Clickable =
@@ -325,7 +362,8 @@ type Clickable =
     | { kind: 'training' }
     | { kind: 'speaker' }
     | { kind: 'pad' }
-    | { kind: 'window' };
+    | { kind: 'window' }
+    | { kind: 'chair' };
 
 /** What clicking this part of the room does, if anything. */
 const clickableFor = (object: THREE.Object3D | null): Clickable | null => {
@@ -337,6 +375,7 @@ const clickableFor = (object: THREE.Object3D | null): Clickable | null => {
         // Either speaker (its parts, or the group RoomAnimations puts them in) skips to the next song.
         if (/^Speaker[ _]/.test(o.name)) return { kind: 'speaker' };
         if (isWindow(o.name)) return { kind: 'window' };
+        if (isReadingChair(o.name)) return { kind: 'chair' };
         const painting = paintingFor(o.name);
         if (painting) return { kind: 'painting', painting };
         // The records filed in the rack open their own tracklist; the other sleeves open the crate.
@@ -349,7 +388,9 @@ const clickableFor = (object: THREE.Object3D | null): Clickable | null => {
     return null;
 };
 
-const RoomScene: React.FC<RoomSceneProps> = ({ zoomed, screenOverlay, onArrive, onBooksClick, onAlbumClick, onPaintingClick, onRacesClick, onTrainingClick, onPadClick }) => {
+const RoomScene: React.FC<RoomSceneProps> = ({ zoomed, reading, screenOverlay, onArrive, onBooksClick, onAlbumClick, onPaintingClick, onRacesClick, onTrainingClick, onPadClick, onChairClick }) => {
+    // At the computer or in the chair, the things in the room aren't there to be clicked.
+    const busy = zoomed || reading;
     const { scene } = useGLTF(MODEL_URL, DRACO_URL);
     const { hero, screen, screenSize } = useRoomPoses(scene);
     useScreenAspect(screenSize);
@@ -357,17 +398,17 @@ const RoomScene: React.FC<RoomSceneProps> = ({ zoomed, screenOverlay, onArrive, 
 
     // While looking around the room, the bike links to Strava, the records open their tracklists,
     // the paintings open their stories, the tri bag unfolds the race calendar, the cork board
-    // comes up close, the speakers skip to the next song, the drum pad opens up and the window
-    // switches between home and Rotterdam.
+    // comes up close, the speakers skip to the next song, the drum pad opens up, the window
+    // switches between home and Rotterdam and the lounge chair is for reading in.
     const onRoomHover = useCallback(
         (e: ThreeEvent<PointerEvent>) => {
             // Only the nearest hit counts, not whatever is behind it.
             e.stopPropagation();
-            canvas.style.cursor = !zoomed && clickableFor(e.object) ? 'pointer' : '';
+            canvas.style.cursor = !busy && clickableFor(e.object) ? 'pointer' : '';
             // Pointing at the record rack slides its sleeves out (see RecordRack).
-            setRackHover(!zoomed && isRackSleeve(e.object) ? e.object : null);
+            setRackHover(!busy && isRackSleeve(e.object) ? e.object : null);
         },
-        [canvas, zoomed],
+        [canvas, busy],
     );
     const onRoomLeave = useCallback(() => {
         canvas.style.cursor = '';
@@ -376,7 +417,7 @@ const RoomScene: React.FC<RoomSceneProps> = ({ zoomed, screenOverlay, onArrive, 
     const onRoomClick = useCallback(
         (e: ThreeEvent<MouseEvent>) => {
             e.stopPropagation();
-            if (zoomed || e.delta > CLICK_TOLERANCE) return;
+            if (busy || e.delta > CLICK_TOLERANCE) return;
             const target = clickableFor(e.object);
             if (target?.kind === 'bike') window.open(BIKE_URL, '_blank', 'noopener,noreferrer');
             else if (target?.kind === 'album') onAlbumClick(target.album);
@@ -386,8 +427,9 @@ const RoomScene: React.FC<RoomSceneProps> = ({ zoomed, screenOverlay, onArrive, 
             else if (target?.kind === 'speaker') playNext();
             else if (target?.kind === 'pad') onPadClick();
             else if (target?.kind === 'window') toggleWindowPlace();
+            else if (target?.kind === 'chair') onChairClick();
         },
-        [zoomed, onAlbumClick, onPaintingClick, onRacesClick, onTrainingClick, onPadClick],
+        [busy, onAlbumClick, onPaintingClick, onRacesClick, onTrainingClick, onPadClick, onChairClick],
     );
 
     useEffect(() => {
@@ -423,18 +465,19 @@ const RoomScene: React.FC<RoomSceneProps> = ({ zoomed, screenOverlay, onArrive, 
             <primitive object={scene} onPointerMove={onRoomHover} onPointerOut={onRoomLeave} onClick={onRoomClick} />
             <RecordPlayerAndSpeakers scene={scene} />
             <CoffeeSteam scene={scene} />
-            <Books scene={scene} zoomed={zoomed} onSelect={onBooksClick} />
-            <Vinyls zoomed={zoomed} onSelect={onAlbumClick} />
-            <RecordRack scene={scene} zoomed={zoomed} />
+            <Books scene={scene} zoomed={busy} onSelect={onBooksClick} />
+            <Vinyls zoomed={busy} onSelect={onAlbumClick} />
+            <RecordRack scene={scene} zoomed={busy} />
             <WallClock scene={scene} />
             <TrainingBoard scene={scene} />
             <DrumPad scene={scene} />
             <ChristmasLights scene={scene} />
             <LightsOutLights scene={scene} zoomed={zoomed} />
-            <ScratchControl scene={scene} zoomed={zoomed} />
+            <ScratchControl scene={scene} zoomed={busy} />
             <WindowView scene={scene} />
             <CameraRig
                 zoomed={zoomed}
+                reading={reading}
                 hero={hero}
                 screen={screen}
                 screenSize={screenSize}

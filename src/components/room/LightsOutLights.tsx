@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { SHADE_NAME, landing } from './lightsOut';
 import { useDarkness } from './useDarkness';
+import { useReadingLight } from './useReadingLight';
 
 // The lights that only matter with the room's lights out (see lightsOut): the monitor's glow
 // spilling onto the desk, and the desk lamp turned into a spotlight that follows the mouse round
@@ -33,6 +34,7 @@ const IDLE_MS = 5000;
 
 const LightsOutLights: React.FC<{ scene: THREE.Object3D; zoomed: boolean }> = ({ scene, zoomed }) => {
     const darkness = useDarkness();
+    const readingLight = useReadingLight();
     const camera = useThree((s) => s.camera);
     const canvas = useThree((s) => s.gl.domElement);
     const screen = useRef<THREE.RectAreaLight>(null);
@@ -78,7 +80,8 @@ const LightsOutLights: React.FC<{ scene: THREE.Object3D; zoomed: boolean }> = ({
     }, [target]);
 
     useFrame(({ clock }, rawDelta) => {
-        const d = Math.max(0, darkness.current);
+        // Out of the way while someone reads by the floor lamp.
+        const d = Math.max(0, darkness.current) * (1 - Math.max(0, readingLight.current));
         const delta = Math.min(rawDelta, 0.1);
         if (screen.current) {
             // A screen's light breathes a little as what's on it changes.

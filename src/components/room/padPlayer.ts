@@ -10,6 +10,7 @@ import { BEATS, type Beat } from './beats';
 import { bandLevel } from './bandLevel';
 import deckUrl from './deck.worklet.ts?worker&url';
 import { holdMusic } from './musicState';
+import { MURMUR, MURMUR_SECONDS, isReading, subscribeReading } from './reading';
 import { subscribeScratch } from './scratch';
 
 export type PadState = { playing: string | null; loading: string | null; loops: Record<string, Loop> };
@@ -17,6 +18,9 @@ export type PadState = { playing: string | null; loading: string | null; loops: 
 const LEVEL = 0.8;
 const FADE = 0.04; // seconds, so starting and stopping doesn't click
 const HOP = 512;
+
+// A murmur while someone reads in the chair (reading).
+const level = () => (isReading() ? LEVEL * MURMUR : LEVEL);
 
 let state: PadState = { playing: null, loading: null, loops: {} };
 const listeners = new Set<() => void>();
@@ -143,7 +147,7 @@ export async function pressPad(id: string) {
     });
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(LEVEL, ctx.currentTime + FADE);
+    gain.gain.linearRampToValueAtTime(level(), ctx.currentTime + FADE);
     // Listened to on the way out, for the speakers to move to (padLevels).
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 2048;
@@ -178,6 +182,15 @@ export function padLevels() {
     const hz = analyser.context.sampleRate / analyser.fftSize;
     return { bass: bandLevel(spectrum, hz, 35, 130, -42, -20), treble: bandLevel(spectrum, hz, 3000, 10000, -70, -43) };
 }
+
+subscribeReading(() => {
+    if (!current) return;
+    const { gain } = current.gain;
+    const at = audio().currentTime;
+    gain.cancelScheduledValues(at);
+    gain.setValueAtTime(gain.value, at);
+    gain.linearRampToValueAtTime(level(), at + MURMUR_SECONDS);
+});
 
 // Scratching: while a loop plays, the hand on the record moves the deck.
 subscribeScratch((e) => {
