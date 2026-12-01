@@ -218,7 +218,7 @@ export const ALBUMS: Album[] = [
             { title: 'One Way (feat. T-Pain)', video: 'Gr6rBaFAOLI', bpm: 92 },
         ],
     },
-    // The Greek records aren't on MusicBrainz: tracklists and covers from each album's Deezer release,
+    // Most of the Greek records aren't on MusicBrainz: tracklists and covers from each album's Deezer release,
     // titles as the artists wrote them on their official YouTube uploads, and audio from those uploads.
     {
         id: 'metro',
@@ -277,6 +277,26 @@ export const ALBUMS: Album[] = [
             { title: 'ΔΡΟΜΟΛΟΓΙΑ', video: 'kNpQWvtPupI', bpm: 69 },
             { title: 'ΓΙΑ ΜΙΑ ΜΕΡΑ (feat. ΛΕΞ & SIDARTA)', video: 'X0V8F4nmR_o', bpm: 94 },
             { title: 'ΟΙ ΠΙΟ ΩΡΑΙΕΣ ΜΑΣ ΣΤΙΓΜΕΣ', video: 'fL3erwbOodU', bpm: 69.45 },
+        ],
+    },
+    {
+        id: 'made-in-athens',
+        title: 'Made in Athens',
+        artist: 'ΕΘΙΣΜΟΣ & Golden Child',
+        year: '2022',
+        cover: 'covers/made-in-athens.jpg',
+        // This one is on MusicBrainz; titles as on Ethismos's channel, audio from the YouTube Music
+        // release (the channel's own upload of The Town is the longer music video).
+        tracks: [
+            { title: 'ΓΕΝΝΗΜΑ ΘΡΕΜΜΑ', video: 'Hz6vun9l-mI', bpm: 102.5 },
+            { title: 'THE TOWN', video: 'BmuMwKgSUb8', bpm: 72 },
+            { title: 'LA LIBERTA', video: 'JiN_j7VVNYs', bpm: 65 },
+            { title: 'LOCATION', video: '8BqWgQ0e3_I', bpm: 71.5 },
+            { title: 'MADE IN ATHENS', video: 'sK1Aa-1dmP8', bpm: 105 },
+            { title: 'SUSHI BARS', video: 'HuuqVWrfJ8Y', bpm: 113 },
+            { title: 'VAMOS VAMOS', video: 'oyXoM4B8-Js', bpm: 110 },
+            { title: 'MOJO', video: 'pEQR1l0EVVE', bpm: 70 },
+            { title: 'ΣΙΝΕΜΑ ΓΑΛΑΞΙΑΣ', video: 'V2W_aRTdJs0', bpm: 93.5 },
         ],
     },
 ];
