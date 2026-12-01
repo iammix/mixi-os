@@ -1,33 +1,53 @@
 import * as THREE from 'three';
+import { RACK_ALBUMS } from './albums';
 
-// The room's pointer handler (RoomScene) reports which sleeve in the record rack is under the
-// cursor; the rack (RecordRack) reads it every frame to slide the sleeves out dock-style.
+// The room's pointer handlers (RoomScene) report which record in the rack is under the cursor; the
+// rack (RecordRack) reads it every frame to fan the stack apart and slide that record out.
 
-/** Model sleeves in the console rack ("LP sleeve 00", "LP sleeve B12"... after GLTFLoader renaming). */
+/** The plain sleeves modelled in the console ("LP sleeve 00", "LP sleeve B12"... after GLTFLoader renaming). */
 export const RACK_SLEEVE = /^LP_sleeve_/;
 /** Names of the album sleeves the rack adds itself (see RecordRack). */
 export const RACK_ALBUM_PREFIX = 'Rack album ';
+/** The invisible pane in front of the records that the cursor points at (see RecordRack). */
+export const RACK_PANE = 'Rack pane';
 
-let hovered: THREE.Object3D | null = null;
+// The compartment the records are in, from the console's middle divider to its side (world x, metres).
+export const RACK_LEFT = 1.194;
+export const RACK_RIGHT = 1.905;
+// Records stand this far apart fanned out, or closer once there are too many for the compartment.
+const FAN = 0.045;
+// The bookend's foot, past the last record.
+export const RACK_BOOKEND = 0.08;
+export const RACK_FAN = Math.min(FAN, (RACK_RIGHT - RACK_BOOKEND - RACK_LEFT) / Math.max(1, RACK_ALBUMS.length));
 
-export function setRackHover(object: THREE.Object3D | null) {
-    hovered = object;
+/** Which record is at `x` in a rack fanned out `fan` apart. */
+export const rackIndexAt = (x: number, count = RACK_ALBUMS.length, fan = RACK_FAN) =>
+    THREE.MathUtils.clamp(Math.floor((x - RACK_LEFT) / fan), 0, count - 1);
+
+let hovered: string | undefined;
+
+/** The album the cursor is on in the rack. */
+export function setRackHover(albumId: string | undefined) {
+    hovered = albumId;
 }
 
 export const getRackHover = () => hovered;
 
-// The record the rack has pulled out for the cursor (it snaps to records near the cursor), so a
-// click opens the record you can see rather than the plain sleeve technically under the pointer.
-let revealed: string | undefined;
-
-export function setRevealedRecord(albumId: string | undefined) {
-    revealed = albumId;
-}
-
-export const getRevealedRecord = () => revealed;
-
-/** The album a rack sleeve holds, if it's one of the collection's (not a decorative sleeve). */
-export const rackAlbumOf = (object: THREE.Object3D): string | undefined =>
+const rackAlbumOf = (object: THREE.Object3D): string | undefined =>
     object.name.startsWith(RACK_ALBUM_PREFIX) ? (object.userData.albumId as string) : undefined;
 
-export const isRackSleeve = (object: THREE.Object3D) => RACK_SLEEVE.test(object.name) || rackAlbumOf(object) !== undefined;
+export const isRack = (object: THREE.Object3D) => object.name === RACK_PANE || rackAlbumOf(object) !== undefined;
+
+/**
+ * The album a pointer on the rack is choosing. Where it's over the pane counts first, so a record
+ * that's been pulled out doesn't get in the way of its neighbours; the part of it that's clear of the
+ * rack is still that record.
+ */
+export function rackAlbumAt(object: THREE.Object3D, hits: { object: THREE.Object3D; point: THREE.Vector3 }[], tapped = false) {
+    if (!isRack(object)) return undefined;
+    // A tap comes without a hover, so the records are still stacked: it's the one you can see.
+    const seen = tapped && !hovered ? hits.find((h) => rackAlbumOf(h.object)) : undefined;
+    if (seen) return rackAlbumOf(seen.object);
+    const pane = hits.find((h) => h.object.name === RACK_PANE);
+    return pane ? RACK_ALBUMS[rackIndexAt(pane.point.x)]?.id : rackAlbumOf(object);
+}

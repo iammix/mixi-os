@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { deskLift } from './desk';
 import { applyWeather, lookAt } from './skyLook';
+import { getLampMode, lampLevel, setLampAuto } from './lampPull';
 import { moonPhase } from './moon';
 import { daylight, roomNow, sunPosition } from './sun';
 import { useDarkness } from './useDarkness';
@@ -22,7 +23,7 @@ import { WINDOW_PLACES, getWindowPlace } from './windowState';
 // and the lights in LightsOutLights and ChristmasLights.
 //
 // While someone reads in the lounge chair (reading) the floor lamp warms up, whatever the time or
-// the light switch, and everything else dims.
+// the light switch, and everything else dims. Its pull-cord (lampPull) switches just that lamp.
 
 type Setting = { day: number; night: number };
 const between = ({ day, night }: Setting, t: number) => night + (day - night) * t;
@@ -34,12 +35,15 @@ const KEY = { day: 2.6, night: 1.0 };
 const FILL = { day: 1.1, night: 0.4 };
 const WINDOW = { day: 2.0, night: 0.55 };
 const BACK = { day: 0.5, night: 0.25 };
-const FLOOR_LAMP = { day: 0, night: 4 };
+// With it lit; by day it's off.
+const FLOOR_LAMP = 4;
 const DESK_LAMP = { day: 0, night: 1.1 };
 // With the standing desk down.
 const DESK_LAMP_HEIGHT = 1.08;
 const PICTURE_LIGHT = { day: 0.05, night: 0.32 };
-const LAMP_GLOW = { day: 0, night: 2.4 };
+const LAMP_GLOW = 2.4;
+// How quickly the floor lamp follows its cord (per second).
+const LAMP_SWITCH = 14;
 const ENVIRONMENT = { day: 0.45, night: 0.25 };
 
 // With the lights out, how much of each is left (0 is off). The window keeps the day, or by night
@@ -78,7 +82,7 @@ const RoomLights: React.FC<{ scene: THREE.Object3D }> = ({ scene }) => {
     const floorLamp = useRef<THREE.PointLight>(null);
     const deskLamp = useRef<THREE.PointLight>(null);
     const pictureLights = useRef<(THREE.PointLight | null)[]>([]);
-    const state = useRef({ shown: -1, target: 1, sunColor: new THREE.Color('#ffffff'), checked: -Infinity, place: getWindowPlace(), moon: 0 });
+    const state = useRef({ shown: -1, target: 1, sunColor: new THREE.Color('#ffffff'), checked: -Infinity, place: getWindowPlace(), moon: 0, pulled: 0, lampOn: 0 });
     const darkness = useDarkness();
     const readingLight = useReadingLight();
 
@@ -152,13 +156,20 @@ const RoomLights: React.FC<{ scene: THREE.Object3D }> = ({ scene }) => {
             windowLight.current.color.lerpColors(COLORS.moon, s.sunColor, t);
         }
         if (back.current) back.current.intensity = between(BACK, t) * left(LEFT_WHEN_OUT.back) * dim;
-        if (floorLamp.current) floorLamp.current.intensity = THREE.MathUtils.lerp(between(FLOOR_LAMP, t) * (1 - d), READING_LAMP, r);
+        // The floor lamp follows the room unless its cord has been pulled.
+        const auto = (1 - t) * (1 - d);
+        setLampAuto(auto);
+        const mode = getLampMode();
+        s.pulled = THREE.MathUtils.damp(s.pulled, mode === 'auto' ? 0 : 1, LAMP_SWITCH, delta);
+        if (mode !== 'auto') s.lampOn = lampLevel(mode, auto);
+        const lamp = THREE.MathUtils.lerp(auto, s.lampOn, s.pulled);
+        if (floorLamp.current) floorLamp.current.intensity = THREE.MathUtils.lerp(FLOOR_LAMP * lamp, READING_LAMP, r);
         if (deskLamp.current) {
             deskLamp.current.intensity = between(DESK_LAMP, t) * (1 - d) * dim;
             deskLamp.current.position.y = DESK_LAMP_HEIGHT + deskLift();
         }
         pictureLights.current.forEach((l) => l && (l.intensity = between(PICTURE_LIGHT, t) * (1 - d) * dim));
-        lampMaterials.forEach((m) => (m.emissiveIntensity = THREE.MathUtils.lerp(between(LAMP_GLOW, t) * (1 - d), READING_GLOW, r)));
+        lampMaterials.forEach((m) => (m.emissiveIntensity = THREE.MathUtils.lerp(LAMP_GLOW * lamp, READING_GLOW, r)));
         root.environmentIntensity = between(ENVIRONMENT, t) * left(LEFT_WHEN_OUT.environment) * dim;
     });
 
@@ -184,7 +195,7 @@ const RoomLights: React.FC<{ scene: THREE.Object3D }> = ({ scene }) => {
             <directionalLight ref={fill} position={[2, 5, 4]} color="#ffd4a3" intensity={FILL.night} />
             <directionalLight ref={windowLight} position={[-3.8, 4, -0.6]} color="#7aa0ff" intensity={WINDOW.night} />
             <directionalLight ref={back} position={[4, 4, -2]} color="#b3c9ff" intensity={BACK.night} />
-            <pointLight ref={floorLamp} position={[1.8, 1.49, 0.74]} color="#ff9138" intensity={FLOOR_LAMP.night} distance={4} decay={2} />
+            <pointLight ref={floorLamp} position={[1.8, 1.49, 0.74]} color="#ff9138" intensity={FLOOR_LAMP} distance={4} decay={2} />
             <pointLight ref={deskLamp} position={[-0.36, DESK_LAMP_HEIGHT, -1.52]} color="#ffa64d" intensity={DESK_LAMP.night} distance={1.5} decay={2} />
             {[0.64, 1.18, 1.72].map((x, i) => (
                 <pointLight

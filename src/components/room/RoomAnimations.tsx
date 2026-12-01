@@ -4,6 +4,7 @@ import { Billboard } from '@react-three/drei';
 import * as THREE from 'three';
 import { ALBUMS, coverUrl } from './albums';
 import { SWAP_SECONDS, getNowPlaying, isMusicPlaying, musicBeat, musicProgress, musicTime, secondsSinceSwap } from './musicState';
+import { setSignal } from './ampSignal';
 import { LIFT_NAME, deskLift } from './desk';
 import { getPad, padLevels } from './padPlayer';
 import { isScratching, scratchSpeed, takeTurn } from './scratch';
@@ -293,6 +294,7 @@ export const RecordPlayerAndSpeakers: React.FC<{ scene: THREE.Object3D }> = ({ s
             const snare = Math.floor(beat) % 2 === 1 ? Math.exp(-Math.abs(phase - 0.02) * 10) * 0.5 : 0;
             tweet = snare + 0.25 * Math.abs(Math.sin(songTime * 37)) * Math.abs(Math.sin(songTime * 5.3));
         }
+        setSignal(m.level, kick, tweet);
         rig.drivers.forEach(({ group, woofer }) => {
             const pulse = m.level * (woofer ? kick : tweet);
             group.scale.setScalar(1 + pulse * (woofer ? 0.16 : 0.12));

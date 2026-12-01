@@ -2,48 +2,31 @@ import React, { useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Album, RACK_ALBUMS, coverUrl } from './albums';
-import { RACK_ALBUM_PREFIX, RACK_SLEEVE, getRackHover, setRackHover, setRevealedRecord } from './rackState';
+import { RACK_ALBUM_PREFIX, RACK_FAN, RACK_LEFT, RACK_PANE, RACK_SLEEVE, getRackHover, setRackHover } from './rackState';
 
-// The record rack under the turntable. The collection's records (RACK_ALBUMS) are filed in among
-// the modelled sleeves, and pointing at the rack slides the sleeves out like the macOS Dock
-// magnifies its icons: the one under the cursor comes out furthest - turned to show its cover if
-// it's one of the records - and its neighbours less the further away they are.
+// The record rack under the turntable: the collection's records (RACK_ALBUMS) and nothing else,
+// stacked next to each other against the console's middle divider. Pointing at them fans the stack
+// apart like the macOS Dock: the one under the cursor comes out furthest, turned to show its cover,
+// and its neighbours less the further away they are.
 
-// The two compartments of the console, split by the middle divider (world x, metres).
-const DIVIDER_X = 1.18;
 // The rack's shelf and the front edge the sleeves are flush with.
 const SHELF_Y = 0.225;
 const FRONT_Z = -1.265;
-// As deep as the modelled sleeves, so the records line up with them at the front.
 const LP = 0.33;
-const SLEEVE_THICKNESS = 0.008;
-// Records are filed in the left compartment, spread over the part you can see past the floor lamp
-// (as fractions along it), the first one a little right of the middle.
-const FILE_FROM = 0.35;
-const FILE_TO = 0.95;
+const SLEEVE_THICKNESS = 0.012;
+// How far apart the records are stacked, a hair over their thickness so they don't overlap.
+const STACK = 0.0125;
 
-// How far the dock effect reaches either side of the cursor (metres), and how quickly it follows.
-const REACH = 0.024;
-// Records are thin targets among taller sleeves, so the cursor this close to one picks the record.
-const SNAP = 0.03;
+// How far the dock effect reaches either side of the cursor (in records), and how quickly it follows.
+const REACH = 0.8;
 const FOLLOW = 12;
-// What the sleeve under the cursor does at full strength.
-const PULL = 0.13;
-const RISE = 0.05;
-const TURN = 0.3;
-const RECORD_PULL = 0.24;
-const RECORD_RISE = 0.07;
-const RECORD_TURN = 0.8;
-const RECORD_GROW = 0.15;
+// What the record under the cursor does at full strength.
+const PULL = 0.3;
+const RISE = 0.07;
+const TURN = 0.8;
+const GROW = 0.15;
 
-type Slot = {
-    object: THREE.Object3D;
-    rest: THREE.Vector3;
-    restRotation: THREE.Euler;
-    left: boolean;
-    record: boolean;
-    amount: number;
-};
+type Slot = { object: THREE.Mesh; albumId: string; rest: THREE.Vector3; amount: number };
 
 /** A square LP sleeve with the cover on both faces and a spine coloured from the artwork. */
 function makeRecordSleeve(album: Album) {
@@ -71,64 +54,50 @@ function makeRecordSleeve(album: Album) {
     return mesh;
 }
 
-/** File the records into the rack, replacing modelled sleeves; returns every sleeve in the rack. */
+/** The bookend at the end of the records (scripts/build_console_extras.py). */
+const BOOKEND = 'Record_bookend';
+
+/** Where record `i` is along the rack, from stacked (`open` 0) to fanned out (1). */
+const recordX = (i: number, open: number) => RACK_LEFT + (i + 0.5) * THREE.MathUtils.lerp(STACK, RACK_FAN, open);
+
+/** Swap the modelled sleeves for the records, stacked in the order they were added. */
 function buildRack(scene: THREE.Object3D) {
-    const modelled: THREE.Object3D[] = [];
+    const modelled: { object: THREE.Object3D; parent: THREE.Object3D }[] = [];
     scene.traverse((o) => {
-        if (RACK_SLEEVE.test(o.name)) modelled.push(o);
+        if (RACK_SLEEVE.test(o.name) && o.parent) modelled.push({ object: o, parent: o.parent });
     });
-    modelled.sort((a, b) => a.position.x - b.position.x);
-    const left = modelled.filter((o) => o.position.x < DIVIDER_X);
+    modelled.forEach(({ object }) => object.removeFromParent());
 
-    const removed: THREE.Object3D[] = [];
-    const added: THREE.Mesh[] = [];
-    const sleeves = [...modelled];
-    // Spread the records out along the left compartment (golden-ratio steps, so each new record
-    // lands in a gap between the earlier ones).
-    const taken = new Set<number>();
-    RACK_ALBUMS.forEach((album, i) => {
-        const fraction = FILE_FROM + ((0.5 + i * 0.618) % 1) * (FILE_TO - FILE_FROM);
-        let index = Math.round(fraction * (left.length - 1));
-        while (taken.has(index) && taken.size < left.length) index = (index + 1) % left.length;
-        taken.add(index);
-        const replaced = left[index];
-        if (!replaced?.parent) return;
-        const sleeve = makeRecordSleeve(album);
-        sleeve.position.set(replaced.position.x, SHELF_Y + LP / 2, FRONT_Z - LP / 2);
-        replaced.parent.add(sleeve);
-        replaced.removeFromParent();
-        removed.push(replaced);
-        added.push(sleeve);
-        sleeves.splice(sleeves.indexOf(replaced), 1, sleeve);
+    const slots: Slot[] = RACK_ALBUMS.map((album, i) => {
+        const object = makeRecordSleeve(album);
+        object.position.set(recordX(i, 0), SHELF_Y + LP / 2, FRONT_Z - LP / 2);
+        scene.add(object);
+        return { object, albumId: album.id, rest: object.position.clone(), amount: 0 };
     });
 
-    const slots: Slot[] = sleeves.map((object) => ({
-        object,
-        rest: object.position.clone(),
-        restRotation: object.rotation.clone(),
-        left: object.position.x < DIVIDER_X,
-        record: added.includes(object as THREE.Mesh),
-        amount: 0,
-    }));
+    // Stacked records are only a few pixels wide, so the cursor points at this pane instead. It's as
+    // wide as the fanned-out records, and stays put while they move.
+    const width = RACK_FAN * RACK_ALBUMS.length;
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(width, LP), new THREE.MeshBasicMaterial({ visible: false }));
+    pane.name = RACK_PANE;
+    pane.position.set(RACK_LEFT + width / 2, SHELF_Y + LP / 2, FRONT_Z);
+    scene.add(pane);
 
     const dispose = () => {
-        slots.forEach((s) => {
-            s.object.position.copy(s.rest);
-            s.object.rotation.copy(s.restRotation);
-            s.object.scale.setScalar(1);
-        });
-        added.forEach((sleeve, i) => {
-            const parent = sleeve.parent;
-            sleeve.removeFromParent();
-            if (parent) parent.add(removed[i]);
-            sleeve.geometry.dispose();
-            new Set(sleeve.material as THREE.MeshStandardMaterial[]).forEach((m) => {
+        pane.removeFromParent();
+        pane.geometry.dispose();
+        pane.material.dispose();
+        slots.forEach(({ object }) => {
+            object.removeFromParent();
+            object.geometry.dispose();
+            new Set(object.material as THREE.MeshStandardMaterial[]).forEach((m) => {
                 m.map?.dispose();
                 m.dispose();
             });
         });
+        modelled.forEach(({ object, parent }) => parent.add(object));
     };
-    return { slots, dispose };
+    return { slots, bookend: scene.getObjectByName(BOOKEND), open: 0, dispose };
 }
 
 const RecordRack: React.FC<{ scene: THREE.Object3D; zoomed: boolean }> = ({ scene, zoomed }) => {
@@ -138,8 +107,7 @@ const RecordRack: React.FC<{ scene: THREE.Object3D; zoomed: boolean }> = ({ scen
         const built = buildRack(scene);
         rackRef.current = built;
         return () => {
-            setRackHover(null);
-            setRevealedRecord(undefined);
+            setRackHover(undefined);
             rackRef.current = null;
             built.dispose();
         };
@@ -149,34 +117,22 @@ const RecordRack: React.FC<{ scene: THREE.Object3D; zoomed: boolean }> = ({ scen
         const rack = rackRef.current;
         if (!rack) return;
         const delta = Math.min(rawDelta, 0.1);
-        const hovered = zoomed ? null : getRackHover();
-        let focus = hovered ? rack.slots.find((s) => s.object === hovered) : undefined;
-        if (focus && !focus.record) {
-            const near = rack.slots
-                .filter((s) => s.record && s.left === focus!.left && Math.abs(s.rest.x - focus!.rest.x) < SNAP)
-                .sort((a, b) => Math.abs(a.rest.x - focus!.rest.x) - Math.abs(b.rest.x - focus!.rest.x))[0];
-            if (near) focus = near;
-        }
-        setRevealedRecord(focus?.record ? (focus.object.userData.albumId as string) : undefined);
+        const hovered = zoomed ? undefined : getRackHover();
+        const focus = rack.slots.findIndex((s) => s.albumId === hovered);
+        rack.open = THREE.MathUtils.damp(rack.open, focus < 0 ? 0 : 1, FOLLOW, delta);
 
-        rack.slots.forEach((slot) => {
-            let target = 0;
-            if (focus && focus.left === slot.left) {
-                const dx = (slot.rest.x - focus.rest.x) / REACH;
-                target = Math.exp(-dx * dx);
-            }
+        // The bookend stays up against the last record.
+        if (rack.bookend) rack.bookend.position.x = recordX(rack.slots.length - 0.5, rack.open);
+
+        rack.slots.forEach((slot, i) => {
+            const target = focus < 0 ? 0 : Math.exp(-(((i - focus) / REACH) ** 2));
             slot.amount = THREE.MathUtils.damp(slot.amount, target, FOLLOW, delta);
             const a = slot.amount;
-            const { object, rest, restRotation } = slot;
-            if (slot.record) {
-                // Slide the record out, lift it and turn its cover towards the room.
-                object.position.set(rest.x, rest.y + a * RECORD_RISE, rest.z + a * RECORD_PULL);
-                object.rotation.set(restRotation.x, restRotation.y - a * RECORD_TURN, restRotation.z);
-                object.scale.setScalar(1 + a * RECORD_GROW);
-            } else {
-                object.position.set(rest.x, rest.y + a * RISE, rest.z + a * PULL);
-                object.rotation.set(restRotation.x, restRotation.y - a * TURN, restRotation.z);
-            }
+            const { object, rest } = slot;
+            // Slide the record out, lift it and turn its cover towards the room.
+            object.position.set(recordX(i, rack.open), rest.y + a * RISE, rest.z + a * PULL);
+            object.rotation.y = -a * TURN;
+            object.scale.setScalar(1 + a * GROW);
         });
     });
 

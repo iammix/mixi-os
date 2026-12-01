@@ -11,10 +11,13 @@ import WindowView from './WindowView';
 import Books from './Books';
 import { CoffeeSteam, RecordPlayerAndSpeakers } from './RoomAnimations';
 import { getScreenSize, setScreenAspect } from './screenSpace';
+import Amplifier from './Amplifier';
+import LampCord from './LampCord';
+import { isLampCord, pullLamp } from './lampPull';
 import RecordRack from './RecordRack';
 import RoomLights from './RoomLights';
 import Vinyls from './Vinyls';
-import { getRevealedRecord, isRackSleeve, rackAlbumOf, setRackHover } from './rackState';
+import { getRackHover, isRack, rackAlbumAt, setRackHover } from './rackState';
 import TrainingBoard from './TrainingBoard';
 import { isTrainingBoard } from './training';
 import WallClock from './WallClock';
@@ -373,6 +376,7 @@ type Clickable =
     | { kind: 'pad' }
     | { kind: 'window' }
     | { kind: 'chair' }
+    | { kind: 'lamp' }
     | { kind: 'desk'; action: 'up' | 'down' | 'toggle' };
 
 /** What clicking this part of the room does, if anything. */
@@ -386,14 +390,13 @@ const clickableFor = (object: THREE.Object3D | null): Clickable | null => {
         if (/^Speaker[ _]/.test(o.name)) return { kind: 'speaker' };
         if (isWindow(o.name)) return { kind: 'window' };
         if (isReadingChair(o.name)) return { kind: 'chair' };
+        if (isLampCord(o.name)) return { kind: 'lamp' };
         const desk = deskAction(o.name);
         if (desk) return { kind: 'desk', action: desk };
         const painting = paintingFor(o.name);
         if (painting) return { kind: 'painting', painting };
-        // The records filed in the rack open their own tracklist; the other sleeves open the crate.
-        const racked = rackAlbumOf(o);
-        if (racked) return { kind: 'album', album: racked };
-        if (isRackSleeve(o)) return { kind: 'album', album: getRevealedRecord() };
+        // The records in the rack open their own tracklist.
+        if (isRack(o)) return { kind: 'album', album: getRackHover() };
         // The record on the turntable (grouped in RoomAnimations) shows what's playing.
         if (o.name === 'Record disc') return { kind: 'album', album: getNowPlaying().albumId };
     }
@@ -411,26 +414,27 @@ const RoomScene: React.FC<RoomSceneProps> = ({ zoomed, reading, screenOverlay, o
     // While looking around the room, the bike links to Strava, the records open their tracklists,
     // the paintings open their stories, the tri bag unfolds the race calendar, the cork board
     // comes up close, the speakers skip to the next song, the drum pad opens up, the window
-    // switches between home and Rotterdam, the lounge chair is for reading in and the desk goes up
-    // and down.
+    // switches between home and Rotterdam, the lounge chair is for reading in, the floor lamp's
+    // cord switches it and the desk goes up and down.
     const onRoomHover = useCallback(
         (e: ThreeEvent<PointerEvent>) => {
             // Only the nearest hit counts, not whatever is behind it.
             e.stopPropagation();
             canvas.style.cursor = !busy && clickableFor(e.object) ? 'pointer' : '';
-            // Pointing at the record rack slides its sleeves out (see RecordRack).
-            setRackHover(!busy && isRackSleeve(e.object) ? e.object : null);
+            // Pointing at the record rack slides its records out (see RecordRack).
+            setRackHover(busy ? undefined : rackAlbumAt(e.object, e.intersections));
         },
         [canvas, busy],
     );
     const onRoomLeave = useCallback(() => {
         canvas.style.cursor = '';
-        setRackHover(null);
+        setRackHover(undefined);
     }, [canvas]);
     const onRoomClick = useCallback(
         (e: ThreeEvent<MouseEvent>) => {
             e.stopPropagation();
             if (busy || e.delta > CLICK_TOLERANCE) return;
+            setRackHover(rackAlbumAt(e.object, e.intersections, true));
             const target = clickableFor(e.object);
             if (target?.kind === 'bike') window.open(BIKE_URL, '_blank', 'noopener,noreferrer');
             else if (target?.kind === 'album') onAlbumClick(target.album);
@@ -441,6 +445,7 @@ const RoomScene: React.FC<RoomSceneProps> = ({ zoomed, reading, screenOverlay, o
             else if (target?.kind === 'pad') onPadClick();
             else if (target?.kind === 'window') toggleWindowPlace();
             else if (target?.kind === 'chair') onChairClick();
+            else if (target?.kind === 'lamp') pullLamp();
             else if (target?.kind === 'desk') {
                 if (target.action === 'toggle') toggleDesk();
                 else moveDeskTo(target.action === 'up' ? STANDING : SITTING);
@@ -482,7 +487,9 @@ const RoomScene: React.FC<RoomSceneProps> = ({ zoomed, reading, screenOverlay, o
             <RoomLights scene={scene} />
             <primitive object={scene} onPointerMove={onRoomHover} onPointerOut={onRoomLeave} onClick={onRoomClick} />
             <RecordPlayerAndSpeakers scene={scene} />
+            <Amplifier scene={scene} />
             <CoffeeSteam scene={scene} />
+            <LampCord scene={scene} />
             <Books scene={scene} zoomed={busy} onSelect={onBooksClick} />
             <Vinyls zoomed={busy} onSelect={onAlbumClick} />
             <RecordRack scene={scene} zoomed={busy} />
