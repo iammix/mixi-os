@@ -31,7 +31,7 @@ LIFT_NAME = 'Standing desk lift'
 RIDERS = (
     'Solid oak desk', 'Desk mat', 'Desk cable tray', 'Desk lamp', 'Desk plant pot', 'Soil',
     'Rubber plant', 'Coffee cup', 'Coffee surface', 'Cup handle', 'Mac mini', 'NuPhy Air75 V2',
-    'Wireless mouse', 'Monitor', 'Code editor line', 'Editor sidebar',
+    'MX Master 3S', 'Monitor', 'Code editor line', 'Editor sidebar',
 )
 
 FLOOR = 0.021
