@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useSyncExternalStore } from 'react';
 import { loadHandwriting } from './handwriting';
 import TrainingMonthCard from './TrainingMonthCard';
 import { drawTrainingBoard } from './trainingBoardDraw';
-import { SPORTS, currentMonth, distance, duration, getTraining, loadYear, monthLabel, nextRace, sessions, subscribeTraining } from './training';
+import { SPORTS, allIn, currentMonth, distance, duration, getTraining, loadYear, monthLabel, nextRace, sessions, subscribeTraining, weight } from './training';
 
 /** The training board from up close, big enough to read. */
 const TrainingBoardCloseUp: React.FC<{ onClose: () => void }> = ({ onClose }) => {
@@ -52,7 +52,11 @@ const TrainingBoardCloseUp: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     const summary = [
         `Training, ${monthLabel(totals?.month ?? currentMonth())}.`,
         ...(totals
-            ? SPORTS.map((s) => `${s}: ${distance(s, totals[s].km)}, ${sessions(s, totals[s].sessions)}, ${duration(totals[s].seconds)} moving.`)
+            ? [
+                  ...SPORTS.map((s) => `${s}: ${distance(s, totals[s].km)}, ${sessions(s, totals[s].sessions)}, ${duration(totals[s].seconds)} moving.`),
+                  `strength: ${weight(totals.strength.kg)} lifted, ${sessions('strength', totals.strength.sessions)}, ${duration(totals.strength.seconds)}.`,
+                  `All in: ${duration(allIn(totals).seconds)}, ${sessions('all', allIn(totals).sessions)}.`,
+              ]
             : ['No numbers from Garmin yet.']),
         next ? `Next race in ${next.days} days.` : 'No race booked yet.',
     ].join(' ');

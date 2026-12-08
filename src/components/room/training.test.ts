@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { allIn, barLabel, daysToGo, distance, duration, fromApi, getTraining, getYear, loadYear, monthLabel, nextRace, sessions, startTraining, yearFromApi } from './training';
+import { allIn, barLabel, weight, daysToGo, distance, duration, fromApi, getTraining, getYear, loadYear, monthLabel, nextRace, sessions, startTraining, yearFromApi } from './training';
 
 const MONTH = {
     month: '2026-11',
@@ -7,11 +7,18 @@ const MONTH = {
     swim: { km: 4, seconds: 4700, sessions: 2 },
     bike: { km: 85.12, seconds: 10200, sessions: 1 },
     run: { km: 10.05, seconds: 2950, sessions: 1 },
+    strength: { kg: 3000, seconds: 1800, sessions: 1 },
 };
 
 describe('fromApi', () => {
     it('reads the training API response', () => {
-        expect(fromApi(MONTH)).toEqual({ month: '2026-11', swim: MONTH.swim, bike: MONTH.bike, run: MONTH.run });
+        expect(fromApi(MONTH)).toEqual({ month: '2026-11', swim: MONTH.swim, bike: MONTH.bike, run: MONTH.run, strength: MONTH.strength });
+    });
+
+    it('reads an API from before strength as no strength', () => {
+        const old: Partial<typeof MONTH> = { ...MONTH };
+        delete old.strength;
+        expect(fromApi(old)?.strength).toEqual({ kg: 0, seconds: 0, sessions: 0 });
     });
 
     it('turns down anything else', () => {
@@ -19,6 +26,7 @@ describe('fromApi', () => {
         expect(fromApi({ error: 'garmin unavailable' })).toBeNull();
         expect(fromApi({ ...MONTH, month: 'November' })).toBeNull();
         expect(fromApi({ ...MONTH, run: { km: 'far', seconds: 1, sessions: 1 } })).toBeNull();
+        expect(fromApi({ ...MONTH, strength: { kg: -5, seconds: 1, sessions: 1 } })).toBeNull();
     });
 });
 
@@ -43,6 +51,12 @@ describe('writing it on the board', () => {
         expect(sessions('swim', 6)).toBe('6 swims');
         expect(sessions('bike', 1)).toBe('1 ride');
         expect(sessions('run', 0)).toBe('0 runs');
+        expect(sessions('strength', 1)).toBe('1 session');
+        expect(sessions('all', 5)).toBe('5 sessions');
+    });
+
+    it('weighs in kilograms', () => {
+        expect(weight(14250.4)).toBe('14,250 kg');
     });
 });
 
@@ -75,10 +89,12 @@ describe('the year', () => {
         expect(yearFromApi({ ...YEAR, months: [null] })).toBeNull();
     });
 
-    it('adds the sports up', () => {
+    it('adds the sports up, with strength in the time and sessions but not the distance', () => {
         const total = allIn(fromApi(MONTH)!);
         expect(total.km).toBeCloseTo(99.17);
-        expect(total.hours).toBeCloseTo(17850 / 3600);
+        expect(total.seconds).toBe(17850 + 1800);
+        expect(total.hours).toBeCloseTo(19650 / 3600);
+        expect(total.sessions).toBe(5);
     });
 
     it('labels bars briefly', () => {

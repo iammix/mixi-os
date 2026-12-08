@@ -1,11 +1,12 @@
 // Draws the cork training board: a note with the month on it, an index card each for swim, bike
-// and run (distance, sessions and moving time this month, from Garmin), a race bib whose number
-// is the days to the next race (but not which race it is), and a sticky note with the month's total time. Used for the
-// board's texture in the room (TrainingBoard) and for its close-up (TrainingBoardCloseUp).
+// and run (distance, sessions and moving time this month, from Garmin), a strength note (weight
+// lifted in all, sessions and time), a race bib whose number is the days to the next race (but not
+// which race it is), and a sticky note with the month's total time and sessions, strength included.
+// Used for the board's texture in the room (TrainingBoard) and for its close-up (TrainingBoardCloseUp).
 
 import { HAND, INK, RED } from './handwriting';
 import { Race } from './races';
-import { SPORTS, Sport, TrainingState, currentMonth, daysToGo, distance, duration, monthLabel, sessions } from './training';
+import { SPORTS, Sport, TrainingState, allIn, currentMonth, daysToGo, distance, duration, monthLabel, sessions, weight } from './training';
 
 /** The board is laid out on a 1536 x 1024 sheet (3:2, like the cork in the model) and scaled to fit. */
 export const BOARD_WIDTH = 1536;
@@ -162,6 +163,26 @@ function sportCard(ctx: Ctx, sport: Sport, training: TrainingState, i: number) {
     pin(ctx, x + w / 2, y + 16, style.pin);
 }
 
+const STRENGTH_INK = '#3d4654';
+
+/** A note between the month and the bib: the weight lifted this month, then sessions and time. */
+function strengthNote(ctx: Ctx, training: TrainingState) {
+    const x = 668, y = 36, w = 372, h = 226;
+    const strength = training.totals?.strength;
+    paper(ctx, x, y, w, h, 0.028, '#e8edf1', (c) => {
+        c.fillStyle = STRENGTH_INK;
+        c.fillRect(16, 86, w - 32, 4);
+        write(c, 'STRENGTH', w / 2, 74, 50, { bold: true, color: STRENGTH_INK });
+        if (strength) {
+            write(c, weight(strength.kg), w / 2, 158, 76, { bold: true, maxWidth: w - 36 });
+            write(c, `${sessions('strength', strength.sessions)} · ${duration(strength.seconds)}`, w / 2, 210, 40, { maxWidth: w - 36, color: FADED });
+        } else {
+            write(c, '–', w / 2, 160, 100, { bold: true });
+        }
+    });
+    pin(ctx, x + w / 2, y + 16, '#5a6372');
+}
+
 function raceBib(ctx: Ctx, next: { race: Race; days: number } | null) {
     const x = 1075, y = 80, w = 400, h = 530;
     paper(ctx, x, y, w, h, 0.03, '#ffffff', (c) => {
@@ -189,10 +210,9 @@ function totalNote(ctx: Ctx, training: TrainingState) {
     paper(ctx, x, y, w, h, -0.04, '#f7e27a', (c) => {
         write(c, 'all in', w / 2, 80, 64, { bold: true });
         if (totals) {
-            const seconds = SPORTS.reduce((sum, s) => sum + totals[s].seconds, 0);
-            const count = SPORTS.reduce((sum, s) => sum + totals[s].sessions, 0);
-            write(c, duration(seconds), w / 2, 185, 104, { bold: true, maxWidth: w - 30, color: RED });
-            write(c, `${count} session${count === 1 ? '' : 's'}`, w / 2, 250, 48, { maxWidth: w - 30 });
+            const all = allIn(totals);
+            write(c, duration(all.seconds), w / 2, 185, 104, { bold: true, maxWidth: w - 30, color: RED });
+            write(c, sessions('all', all.sessions), w / 2, 250, 48, { maxWidth: w - 30 });
         } else {
             write(c, '–', w / 2, 200, 120, { bold: true, color: RED });
         }
@@ -217,6 +237,7 @@ export function drawTrainingBoard(
     cork(ctx);
     if (opts.monthNote ?? true) monthNote(ctx, training);
     SPORTS.forEach((sport, i) => sportCard(ctx, sport, training, i));
+    strengthNote(ctx, training);
     raceBib(ctx, next);
     totalNote(ctx, training);
     ctx.restore();

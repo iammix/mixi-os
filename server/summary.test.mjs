@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { monthIn, sportOf, summarise, yearIn } from './summary.mjs';
+import { liftedKg, monthIn, sportOf, summarise, yearIn } from './summary.mjs';
 
 describe('sportOf', () => {
     it('sorts Garmin activity types into swim, bike and run', () => {
@@ -10,10 +10,11 @@ describe('sportOf', () => {
         expect(sportOf('virtual_ride')).toBe('bike');
         expect(sportOf('running')).toBe('run');
         expect(sportOf('treadmill_running')).toBe('run');
+        expect(sportOf('strength_training')).toBe('strength');
     });
 
     it('leaves out everything else', () => {
-        expect(sportOf('strength_training')).toBeNull();
+        expect(sportOf('yoga')).toBeNull();
         expect(sportOf('walking')).toBeNull();
         expect(sportOf(undefined)).toBeNull();
     });
@@ -42,13 +43,19 @@ describe('yearIn', () => {
 });
 
 describe('summarise', () => {
-    const act = (typeKey, startTimeLocal, distance, duration, movingDuration) => ({
+    const act = (typeKey, startTimeLocal, distance, duration, movingDuration, summarizedExerciseSets) => ({
         activityType: { typeKey },
         startTimeLocal,
         distance,
         duration,
         movingDuration,
+        summarizedExerciseSets,
     });
+    // 3 x 10 squats at 60 kg and 3 x 8 bench at 50 kg; Garmin's volumes are in grams.
+    const SETS = [
+        { category: 'SQUAT', reps: 30, sets: 3, volume: 1800000 },
+        { category: 'BENCH_PRESS', reps: 24, sets: 3, volume: 1200000 },
+    ];
 
     it('adds up distance, moving time and sessions per sport', () => {
         const totals = summarise(
@@ -57,7 +64,9 @@ describe('summarise', () => {
                 act('lap_swimming', '2026-11-09 07:00:00', 1600, 2000),
                 act('road_biking', '2026-11-08 09:00:00', 85123, 10800, 10200),
                 act('running', '2026-11-10 18:00:00', 10050, 3000, 2950),
-                act('strength_training', '2026-11-11 18:00:00', 0, 1800),
+                act('strength_training', '2026-11-11 18:00:00', 0, 1800, 1500.4, SETS),
+                act('strength_training', '2026-11-13 18:00:00', 0, 2400),
+                act('yoga', '2026-11-12 18:00:00', 0, 3600),
             ],
             '2026-11',
         );
@@ -65,7 +74,14 @@ describe('summarise', () => {
             swim: { km: 4, seconds: 4700, sessions: 2 },
             bike: { km: 85.12, seconds: 10200, sessions: 1 },
             run: { km: 10.05, seconds: 2950, sessions: 1 },
+            strength: { kg: 3000, seconds: 4200, sessions: 2 },
         });
+    });
+
+    it('weighs what was lifted, in kg', () => {
+        expect(liftedKg({ summarizedExerciseSets: SETS })).toBe(3000);
+        expect(liftedKg({ summarizedExerciseSets: [{ volume: null }, { volume: 22500 }] })).toBe(22.5);
+        expect(liftedKg({})).toBe(0);
     });
 
     it('ignores activities from other months and rows with missing numbers', () => {

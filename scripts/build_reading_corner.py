@@ -1,11 +1,10 @@
-"""Add three things to the reading corner in model/Minimal_Reacto_Room.blend: a throw blanket over the
-lounge chair's arm, a pair of reading glasses on the side table by the books, and a pull-cord on the
-floor lamp.
+"""Add a pair of reading glasses on the side table by the books, and a pull-cord on the floor lamp, to
+the reading corner in model/Minimal_Reacto_Room.blend.
 
-The blanket is draped by a cloth simulation over the chair's own arm and seat, and then kept as a plain
-mesh. Its name starts with "Lounge", so it's part of the chair: clicking it sits down to read. The cord
-is parented to an empty, "Lamp pull cord", whose origin is where it leaves the shade: the site tugs it
-and switches the lamp (see src/components/room/LampCord.tsx).
+A throw blanket over the lounge chair's arm used to be added too (blanket(), draped by a cloth
+simulation over the chair's arm and seat); it has been taken off, and running this removes it if
+it's still there. The cord is parented to an empty, "Lamp pull cord", whose origin is where it
+leaves the shade: the site tugs it and switches the lamp (see src/components/room/LampCord.tsx).
 
 Run with:
   /Applications/Blender.app/Contents/MacOS/Blender -b model/Minimal_Reacto_Room.blend \
@@ -237,7 +236,7 @@ def cord(col):
 def main():
     col = bpy.data.collections[COLLECTION]
     clear_old(col)
-    blanket(col)
+    # The blanket is gone from the chair (December 2026); blanket() is kept should it come back.
     glasses(col)
     cord(col)
 

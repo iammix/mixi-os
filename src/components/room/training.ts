@@ -1,5 +1,5 @@
-// What's pinned to the cork board above the bike (see TrainingBoard): this month's swim, bike and
-// run from Garmin, and a race bib counting down to the next race in races.ts.
+// What's pinned to the cork board above the bike (see TrainingBoard): this month's swim, bike, run
+// and strength from Garmin, and a race bib counting down to the next race in races.ts.
 //
 // The totals come from the small training API in server/ (it holds the Garmin key; the site only
 // sees the sums), at VITE_TRAINING_API_URL. `?training=demo` shows made-up numbers instead, for
@@ -13,7 +13,12 @@ export const SPORTS: Sport[] = ['swim', 'bike', 'run'];
 /** One sport's month: distance, moving time and how many sessions. */
 export type SportMonth = { km: number; seconds: number; sessions: number };
 
-export type MonthTotals = { month: string; swim: SportMonth; bike: SportMonth; run: SportMonth };
+/** The month's strength sessions: the weight lifted in all (reps x weight), time and sessions. */
+export type StrengthMonth = { kg: number; seconds: number; sessions: number };
+
+export type MonthTotals = { month: string; swim: SportMonth; bike: SportMonth; run: SportMonth; strength: StrengthMonth };
+
+const NO_STRENGTH: StrengthMonth = { kg: 0, seconds: 0, sessions: 0 };
 
 /** Every month of a year so far, January first. */
 export type YearTotals = { year: number; months: MonthTotals[] };
@@ -28,6 +33,7 @@ const DEMO: MonthTotals = {
     swim: { km: 9.6, seconds: 4 * 3600 + 35 * 60, sessions: 5 },
     bike: { km: 412.5, seconds: 15 * 3600 + 20 * 60, sessions: 9 },
     run: { km: 86.3, seconds: 7 * 3600 + 55 * 60, sessions: 10 },
+    strength: { kg: 14250, seconds: 3 * 3600 + 40 * 60, sessions: 4 },
 };
 
 const DEMO_YEAR: YearTotals = {
@@ -38,6 +44,7 @@ const DEMO_YEAR: YearTotals = {
             swim: { km: DEMO.swim.km * k, seconds: DEMO.swim.seconds * k, sessions: 5 },
             bike: { km: DEMO.bike.km * k, seconds: DEMO.bike.seconds * k, sessions: 9 },
             run: { km: DEMO.run.km * k, seconds: DEMO.run.seconds * k, sessions: 10 },
+            strength: { kg: DEMO.strength.kg * k, seconds: DEMO.strength.seconds * k, sessions: 4 },
         })),
         DEMO,
     ],
@@ -45,9 +52,16 @@ const DEMO_YEAR: YearTotals = {
 
 // --- Reading the API ---
 
+const count = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+
 const isSportMonth = (v: unknown): v is SportMonth => {
     const s = v as SportMonth | null;
-    return !!s && [s.km, s.seconds, s.sessions].every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0);
+    return !!s && [s.km, s.seconds, s.sessions].every(count);
+};
+
+const isStrengthMonth = (v: unknown): v is StrengthMonth => {
+    const s = v as StrengthMonth | null;
+    return !!s && [s.kg, s.seconds, s.sessions].every(count);
 };
 
 /** The API's response as MonthTotals, or null if it isn't one. */
@@ -55,7 +69,9 @@ export function fromApi(json: unknown): MonthTotals | null {
     const j = json as Partial<MonthTotals> | null;
     if (!j || typeof j.month !== 'string' || !/^\d{4}-\d{2}$/.test(j.month)) return null;
     if (!SPORTS.every((s) => isSportMonth(j[s]))) return null;
-    return { month: j.month, swim: j.swim!, bike: j.bike!, run: j.run! };
+    // An API from before strength was counted has none; a broken strength entry makes the whole answer suspect.
+    if (j.strength !== undefined && !isStrengthMonth(j.strength)) return null;
+    return { month: j.month, swim: j.swim!, bike: j.bike!, run: j.run!, strength: j.strength ?? NO_STRENGTH };
 }
 
 /** The API's response for a year as YearTotals, or null if it isn't one. */
@@ -92,11 +108,17 @@ export function duration(seconds: number) {
     return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
 }
 
-/** Swim, bike and run together, in kilometres and hours. */
+/** "14,250 kg" */
+export const weight = (kg: number) => `${Math.round(kg).toLocaleString('en-GB')} kg`;
+
+/** Everything together: kilometres of swim, bike and run; time and sessions including strength. */
 export function allIn(month: MonthTotals) {
+    const seconds = SPORTS.reduce((sum, s) => sum + month[s].seconds, 0) + month.strength.seconds;
     return {
         km: SPORTS.reduce((sum, s) => sum + month[s].km, 0),
-        hours: SPORTS.reduce((sum, s) => sum + month[s].seconds, 0) / 3600,
+        seconds,
+        hours: seconds / 3600,
+        sessions: SPORTS.reduce((sum, s) => sum + month[s].sessions, 0) + month.strength.sessions,
     };
 }
 
@@ -105,8 +127,9 @@ export const barLabel = (n: number) => (n < 9.95 ? Math.round(n * 10) / 10 : Mat
 
 const NOUN: Record<Sport, string> = { swim: 'swim', bike: 'ride', run: 'run' };
 
-/** "1 ride", "6 swims" */
-export const sessions = (sport: Sport, n: number) => `${n} ${NOUN[sport]}${n === 1 ? '' : 's'}`;
+/** "1 ride", "6 swims", "4 sessions" */
+export const sessions = (sport: Sport | 'strength' | 'all', n: number) =>
+    `${n} ${sport === 'strength' || sport === 'all' ? 'session' : NOUN[sport]}${n === 1 ? '' : 's'}`;
 
 /** The first race that's today or still to come, with how many days away it is. */
 export function nextRace(now = new Date()): { race: Race; days: number } | null {

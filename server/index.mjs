@@ -1,6 +1,7 @@
-// The training board's data: this month's swim, bike and run from Garmin Connect, summed.
+// The training board's data: this month's swim, bike, run and strength from Garmin Connect, summed.
 //
-// GET /training/month -> { month, updated, swim, bike, run }, each { km, seconds, sessions }.
+// GET /training/month -> { month, updated, swim, bike, run, strength }: swim, bike and run each
+//                        { km, seconds, sessions }, strength { kg, seconds, sessions } (kg lifted).
 // GET /training/year  -> { year, updated, months }, the same for each month of the year so far.
 // GET /health          -> ok
 //
